@@ -35,3 +35,14 @@ test("release-01: approve and execute refuse an altered receipt chain", () => {
     assert.equal(readReceipts(log).length, 1);
   }
 });
+
+test("release-02: current approval threshold applies to previously allowed actions", () => {
+  const dir = fresh();
+  const receipt = propose(dir);
+  const policy = join(dir, "policy.json");
+  writeFileSync(policy, JSON.stringify({ requireApprovalOverWei: "1" }));
+  const result = cli(["execute", receipt.id, "--policy", policy], dir);
+  assert.equal(result.status, 4, result.stdout + result.stderr);
+  assert.match(result.stderr, /grant_missing/);
+  assert.equal(readReceipts(join(dir, "receipts.jsonl")).length, 1);
+});

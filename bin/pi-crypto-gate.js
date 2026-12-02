@@ -250,7 +250,7 @@ function cmdExecute(args) {
   }
 
   // A held payment needs a valid grant, spent here and never reusable.
-  if (proposed.status === "needs_approval") {
+  if (proposed.status === "needs_approval" || recheck.decision === "needs_approval") {
     const claim = claimGrant({
       actionHash: proposed.actionHash,
       approverPublicKey: policy.approverPublicKey,
