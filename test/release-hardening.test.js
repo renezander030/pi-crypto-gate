@@ -103,3 +103,34 @@ test("release-07: policy labels cannot bypass normalization and invalid rules ar
   const normalized = normalizePolicy({ maxPerTxWei: "2", version: "custom" });
   assert.equal(evaluate({ ...proposal, amount: "3" }, normalized).decision, "block");
 });
+
+test("release-08: concurrent receipt writers preserve one complete audit chain", { timeout: 30000 }, async () => {
+  const dir = fresh();
+  const logPath = join(dir, "receipts.jsonl");
+  const moduleUrl = new URL("../src/index.js", import.meta.url).href;
+  const program = `import { appendReceipt } from ${JSON.stringify(moduleUrl)};
+    process.send('ready'); process.once('message', async () => {
+      for (let i = 0; i < 30; i++) {
+        const deadline = Date.now() + 10000;
+        for (;;) { try { appendReceipt({decision:'allow', evaluatedAt:new Date().toISOString(), proposal:null, reasons:[]},
+          {logPath:${JSON.stringify(logPath)}}); break; }
+          catch (e) { if (e.code !== 'EBUSY' || Date.now() > deadline) throw e;
+            await new Promise(r => setTimeout(r, 2)); }
+        }
+      } process.disconnect();
+    });`;
+  const writers = Array.from({ length: 4 }, () => {
+    const child = spawn(process.execPath, ["--input-type=module", "-e", program], { stdio: ["ignore", "ignore", "pipe", "ipc"] });
+    let stderr = "";
+    child.stderr.on("data", (value) => { stderr += value; });
+    return { child, ready: new Promise((resolve) => child.once("message", resolve)),
+      done: new Promise((resolve, reject) => child.once("exit", (code) => code === 0 ? resolve() : reject(new Error(stderr)))) };
+  });
+  await Promise.all(writers.map((w) => w.ready));
+  writers.forEach((w) => w.child.send("go"));
+  await Promise.all(writers.map((w) => w.done));
+  const records = readReceipts(logPath);
+  assert.equal(records.length, 120);
+  assert.equal(verifyLog(records).ok, true, "concurrent append must not fork the chain");
+  assert.deepEqual(records.map((r) => r.seq), Array.from({ length: 120 }, (_, i) => i));
+});

@@ -3,8 +3,8 @@
 // Each line carries its own hash and the hash of the line before it, so the log
 // is a chain: altering or removing an entry breaks every entry after it. With a
 // gate key configured each line is also signed, and `verifyLog` reports both.
-import { appendFileSync, readFileSync, mkdirSync, existsSync } from "node:fs";
-import { dirname } from "node:path";
+import { appendFileSync, readFileSync, mkdirSync, existsSync, openSync, closeSync, unlinkSync, realpathSync } from "node:fs";
+import { dirname, basename, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { hashOf } from "./canonical.js";
 import { signMessage, verifyMessage } from "./signing.js";
@@ -12,6 +12,34 @@ import { NATIVE } from "./assets.js";
 
 export function defaultLogPath() {
   return process.env.PI_CRYPTO_GATE_RECEIPT_LOG || `${process.cwd()}/.pi-crypto-gate/receipts.jsonl`;
+}
+
+const heldLocks = new Set();
+
+/** Serialize synchronous read/check/append transactions; contention fails closed. */
+export function withReceiptLogLock(logPath, operation) {
+  const absolute = resolve(logPath);
+  mkdirSync(dirname(absolute), { recursive: true });
+  const canonical = existsSync(absolute) ? realpathSync(absolute) : join(realpathSync(dirname(absolute)), basename(absolute));
+  if (heldLocks.has(canonical)) return operation();
+  const lockPath = `${canonical}.lock`;
+  let fd;
+  try {
+    fd = openSync(lockPath, "wx", 0o600);
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    const busy = new Error("receipt log busy: retry after the current writer completes; inspect an interrupted writer before removing its lock");
+    busy.code = "EBUSY";
+    throw busy;
+  }
+  heldLocks.add(canonical);
+  try {
+    return operation();
+  } finally {
+    heldLocks.delete(canonical);
+    closeSync(fd);
+    unlinkSync(lockPath);
+  }
 }
 
 /** Read every receipt line. Returns [] if the log does not exist yet. */
@@ -25,18 +53,20 @@ export function readReceipts(logPath = defaultLogPath()) {
 
 /** Chain-link, hash, sign and append one record. */
 function writeRecord(logPath, base, privateKey) {
-  const records = readReceipts(logPath);
-  const last = records.length ? records[records.length - 1] : null;
-  const body = {
-    seq: last ? (Number.isInteger(last.seq) ? last.seq : records.length - 1) + 1 : 0,
-    prev: last ? last.hash ?? null : null,
-    ...base,
-  };
-  const hash = hashOf(body);
-  const record = { ...body, hash, sig: privateKey ? signMessage(hash, privateKey) : null };
-  mkdirSync(dirname(logPath), { recursive: true });
-  appendFileSync(logPath, JSON.stringify(record) + "\n");
-  return record;
+  return withReceiptLogLock(logPath, () => {
+    const records = readReceipts(logPath);
+    const last = records.length ? records[records.length - 1] : null;
+    const body = {
+      seq: last ? (Number.isInteger(last.seq) ? last.seq : records.length - 1) + 1 : 0,
+      prev: last ? last.hash ?? null : null,
+      ...base,
+    };
+    const hash = hashOf(body);
+    const record = { ...body, hash, sig: privateKey ? signMessage(hash, privateKey) : null };
+    mkdirSync(dirname(logPath), { recursive: true });
+    appendFileSync(logPath, JSON.stringify(record) + "\n");
+    return record;
+  });
 }
 
 /**

@@ -15,6 +15,7 @@ import {
   spentToday,
   verifyLog,
   defaultLogPath,
+  withReceiptLogLock,
 } from "../src/receipts.js";
 import {
   approvalDir,
@@ -32,6 +33,11 @@ import {
   isKeyFileExposed,
 } from "../src/signing.js";
 import { dryRunExecute } from "../src/executor.js";
+
+class CliExit extends Error {
+  constructor(code) { super(); this.code = code; }
+}
+function exit(code) { throw new CliExit(code); }
 
 const GLYPH = { allow: "✅", needs_approval: "⏸", block: "⛔" };
 const EXIT = { allow: 0, needs_approval: 0, block: 3, refused: 4, usage: 2 };
@@ -84,7 +90,7 @@ function verifiedReceipts(logPath, policy) {
     requireSignatures: Boolean(policy.gatePublicKey) });
   if (!result.ok) {
     console.error(`refused: receipt log ${result.reason} at seq ${result.firstBadSeq}`);
-    process.exit(EXIT.refused);
+    exit(EXIT.refused);
   }
   return records;
 }
@@ -116,7 +122,7 @@ function cmdPropose(args) {
         "                             [--token <0xaddr>] [--action value_transfer|allowance|trade|external_payment]\n" +
         "                             [--spender <0xaddr>] [--memo <s>] [--policy <file>] [--json]",
     );
-    process.exit(EXIT.usage);
+    exit(EXIT.usage);
   }
   const logPath = args.log || defaultLogPath();
   const policy = resolvePolicy(args);
@@ -144,29 +150,29 @@ function cmdPropose(args) {
       console.log(`   grant valid until: ${result.expiresAt}`);
     }
   }
-  process.exit(EXIT[result.decision] ?? EXIT.block);
+  exit(EXIT[result.decision] ?? EXIT.block);
 }
 
 function cmdApprove(args) {
   const id = args._[0];
   if (!id) {
     console.error("usage: pi-crypto-gate approve <receipt-id> [--log <path>] [--policy <file>] [--approver <name>]");
-    process.exit(EXIT.usage);
+    exit(EXIT.usage);
   }
   const logPath = args.log || defaultLogPath();
   const policy = resolvePolicy(args);
   const rec = verifiedReceipts(logPath, policy).find((r) => r.id === id && r.event === "proposed");
   if (!rec) {
     console.error(`no proposed receipt with id ${id}`);
-    process.exit(EXIT.refused);
+    exit(EXIT.refused);
   }
   if (rec.status === "block") {
     console.error(`refused: receipt ${id} was BLOCKED by policy and cannot be approved`);
-    process.exit(EXIT.refused);
+    exit(EXIT.refused);
   }
   if (rec.expiresAt && Date.parse(rec.expiresAt) <= Date.now()) {
     console.error(`refused: receipt ${id} passed its approval window (${rec.expiresAt})`);
-    process.exit(EXIT.refused);
+    exit(EXIT.refused);
   }
 
   // Approval authority must not sit where the agent can reach it.
@@ -178,7 +184,7 @@ function cmdApprove(args) {
         "Approval authority must live outside the agent's writable root.\n" +
         "Set PI_CRYPTO_GATE_APPROVAL_DIR to a path the agent cannot write.",
     );
-    process.exit(EXIT.refused);
+    exit(EXIT.refused);
   }
   const privateKey = readKeyFile(keyPath);
   if (policy.approverPublicKey && !privateKey) {
@@ -186,15 +192,15 @@ function cmdApprove(args) {
       `refused: policy requires a signed approval but no approver key at ${keyPath}.\n` +
         "Create one with: pi-crypto-gate keygen --approver",
     );
-    process.exit(EXIT.refused);
+    exit(EXIT.refused);
   }
   if (privateKey && isKeyFileExposed(keyPath)) {
     console.error(`refused: approver key ${keyPath} is readable beyond its owner; chmod 600 it`);
-    process.exit(EXIT.refused);
+    exit(EXIT.refused);
   }
   if (privateKey && policy.approverPublicKey && publicKeyOf(privateKey) !== policy.approverPublicKey) {
     console.error("refused: the approver key does not match policy.approverPublicKey");
-    process.exit(EXIT.refused);
+    exit(EXIT.refused);
   }
 
   const grant = issueGrant({
@@ -222,7 +228,7 @@ function cmdExecute(args) {
   const id = args._[0];
   if (!id) {
     console.error("usage: pi-crypto-gate execute <receipt-id> [--log <path>] [--policy <file>] [--json]");
-    process.exit(EXIT.usage);
+    exit(EXIT.usage);
   }
   const logPath = args.log || defaultLogPath();
   const policy = resolvePolicy(args);
@@ -230,15 +236,15 @@ function cmdExecute(args) {
   const proposed = records.find((r) => r.id === id && r.event === "proposed");
   if (!proposed) {
     console.error(`no proposed receipt with id ${id}`);
-    process.exit(EXIT.refused);
+    exit(EXIT.refused);
   }
   if (proposed.status === "block") {
     console.error(`refused: receipt ${id} was BLOCKED by policy`);
-    process.exit(EXIT.refused);
+    exit(EXIT.refused);
   }
   if (records.some((r) => r.id === id && r.event === "executed")) {
     console.error(`refused: receipt ${id} was already executed`);
-    process.exit(EXIT.refused);
+    exit(EXIT.refused);
   }
 
   // Re-check against live spend, so an approval granted earlier cannot slip past
@@ -246,7 +252,7 @@ function cmdExecute(args) {
   const recheck = evaluate({ ...proposed.proposal }, policy, spentToday(records));
   if (recheck.decision === "block") {
     console.error(`refused: receipt ${id} would now be blocked (${recheck.reasons.join(", ")})`);
-    process.exit(EXIT.refused);
+    exit(EXIT.refused);
   }
 
   // A held payment needs a valid grant, spent here and never reusable.
@@ -257,7 +263,7 @@ function cmdExecute(args) {
     });
     if (!claim.ok) {
       console.error(`refused: ${GRANT_HELP[claim.reason] ?? claim.reason} (${claim.reason})`);
-      process.exit(EXIT.refused);
+      exit(EXIT.refused);
     }
   }
 
@@ -299,7 +305,7 @@ function cmdVerify(args) {
   const result = verifyLog(records, { publicKey });
   if (args.json) {
     console.log(JSON.stringify(result, null, 2));
-    process.exit(result.ok ? 0 : EXIT.refused);
+    exit(result.ok ? 0 : EXIT.refused);
   }
   console.log(`${result.ok ? "✅" : "⛔"}  ${logPath}`);
   console.log(`   entries: ${result.count}   signed: ${result.signed}`);
@@ -311,7 +317,7 @@ function cmdVerify(args) {
   }
   if (!result.ok) {
     console.log(`   FAILED at seq ${result.firstBadSeq}: ${result.reason}`);
-    process.exit(EXIT.refused);
+    exit(EXIT.refused);
   }
   console.log("   chain intact");
 }
@@ -328,7 +334,7 @@ function cmdKeygen(args) {
         : approverKeyPath();
   if (existsSync(path) && !args.force) {
     console.error(`refused: ${path} exists (pass --force to replace)`);
-    process.exit(EXIT.refused);
+    exit(EXIT.refused);
   }
   writeKeyFile(path, privateKey);
   console.log(`✅  ${wantGate ? "gate" : "approver"} key written to ${path} (0600)`);
@@ -514,9 +520,9 @@ function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const args = parseArgs(rest);
   switch (cmd) {
-    case "propose": return cmdPropose(args);
-    case "approve": return cmdApprove(args);
-    case "execute": return cmdExecute(args);
+    case "propose": return withReceiptLogLock(args.log || defaultLogPath(), () => cmdPropose(args));
+    case "approve": return withReceiptLogLock(args.log || defaultLogPath(), () => cmdApprove(args));
+    case "execute": return withReceiptLogLock(args.log || defaultLogPath(), () => cmdExecute(args));
     case "receipts": return cmdReceipts(args);
     case "verify": return cmdVerify(args);
     case "grants": return cmdGrants(args);
@@ -533,4 +539,9 @@ function main() {
   }
 }
 
-main();
+try {
+  main();
+} catch (error) {
+  if (error instanceof CliExit) process.exitCode = error.code;
+  else { console.error(`refused: ${error.message}`); process.exitCode = EXIT.refused; }
+}
