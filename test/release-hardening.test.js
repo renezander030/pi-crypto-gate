@@ -60,3 +60,13 @@ test("release-03: malformed and future grant windows fail closed", () => {
     assert.throws(() => issueGrant({ actionHash: HASH, ttlSeconds }, { dir, now }), /ttlSeconds/);
   }
 });
+
+test("release-04: grant filenames accept only action digests", () => {
+  const dir = join(fresh(), "store");
+  for (const actionHash of ["../escape", "", "x".repeat(64), "a/b", null]) {
+    assert.throws(() => issueGrant({ actionHash }, { dir }), /actionHash/);
+    assert.throws(() => readGrant(actionHash, { dir }), /actionHash/);
+    assert.throws(() => consumeGrant(actionHash, { dir }), /actionHash/);
+  }
+  assert.equal(existsSync(dir), false, "invalid names must not create the store");
+});

@@ -2,6 +2,8 @@
 
 ## 0.4.1
 
+- Validate action digests before constructing grant-store paths or creating files. Evidence: https://github.com/renezander030/pi-crypto-gate/pull/1
+
 - Reject malformed, future-dated, expired and nonpositive approval windows. Evidence: https://github.com/renezander030/pi-crypto-gate/pull/1
 
 - Compare unpacked npm archives when retrying publication, so equivalent packages compressed with different gzip encoders are recognized.

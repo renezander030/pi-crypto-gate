@@ -20,11 +20,19 @@ export function approverKeyPath() {
 }
 
 function grantPath(actionHash, dir = approvalDir()) {
+  validateActionHash(actionHash);
   return join(dir, `${actionHash}.grant.json`);
 }
 
 function consumedPath(actionHash, dir = approvalDir()) {
+  validateActionHash(actionHash);
   return join(dir, `${actionHash}.consumed`);
+}
+
+function validateActionHash(actionHash) {
+  if (typeof actionHash !== "string" || !/^[a-f0-9]{64}$/.test(actionHash)) {
+    throw new TypeError("actionHash must be a lowercase SHA-256 digest");
+  }
 }
 
 /**
@@ -64,6 +72,7 @@ export function issueGrant(
   { actionHash, decisionId = null, policyVersion = null, ttlSeconds = 900, approver = "human", privateKey = null },
   { dir = approvalDir(), now = new Date() } = {},
 ) {
+  const path = grantPath(actionHash, dir);
   if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds <= 0 ||
       !Number.isFinite(now.getTime() + ttlSeconds * 1000) ||
       Math.abs(now.getTime() + ttlSeconds * 1000) > 8.64e15) {
@@ -77,7 +86,7 @@ export function issueGrant(
     signature: privateKey ? signMessage(canonicalJson(payload), privateKey) : null,
   };
   mkdirSync(dir, { recursive: true });
-  writeFileSync(grantPath(actionHash, dir), JSON.stringify(grant, null, 2) + "\n", { mode: 0o600 });
+  writeFileSync(path, JSON.stringify(grant, null, 2) + "\n", { mode: 0o600 });
   return grant;
 }
 
@@ -126,10 +135,11 @@ export function verifyGrant(grant, { actionHash, approverPublicKey = null, now =
  * next — a failed broadcast needs a fresh approval, never a retry of this one.
  */
 export function consumeGrant(actionHash, { dir = approvalDir(), now = new Date() } = {}) {
+  const path = consumedPath(actionHash, dir);
   mkdirSync(dir, { recursive: true });
   try {
     writeFileSync(
-      consumedPath(actionHash, dir),
+      path,
       JSON.stringify({ actionHash, consumedAt: now.toISOString() }) + "\n",
       { flag: "wx", mode: 0o600 },
     );
