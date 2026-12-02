@@ -80,3 +80,15 @@ test("release-05: amount parsing rejects rounded numbers and malformed decimals"
   for (const decimals of [-1, 0.5, 37, NaN]) assert.throws(() => parseUnits("1", decimals), /decimals/);
   assert.equal(parseUnits("1.25", 6), 1250000n);
 });
+
+test("release-06: explicit unknown action classes cannot become transfers", () => {
+  for (const action of ["approvve", "", null, false, 1]) {
+    const result = evaluate({ ...proposal, action });
+    assert.equal(result.decision, "block", String(action));
+    assert.ok(result.reasons.includes("invalid-action"));
+  }
+  assert.equal(evaluate(proposal).decision, "allow");
+  const allowance = evaluate({ ...proposal, action: "allowance" });
+  assert.equal(allowance.decision, "block");
+  assert.ok(allowance.reasons.includes("invalid-spender"));
+});

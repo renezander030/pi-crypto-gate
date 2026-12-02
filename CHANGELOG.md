@@ -2,6 +2,8 @@
 
 ## 0.4.1
 
+- Block explicit unknown action classes and allowances without a valid spender. Evidence: https://github.com/x402-foundation/x402/issues/3866
+
 - Reject unsafe JavaScript integer amounts and malformed decimal quantities instead of rounding or partially parsing them. Evidence: https://github.com/Nodal-stellar/Nodal-AI/issues/920
 
 - Validate action digests before constructing grant-store paths or creating files. Evidence: https://github.com/renezander030/pi-crypto-gate/pull/1
