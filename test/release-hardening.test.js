@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { spawnSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { evaluate, normalizePolicy, parseAmount, parseUnits, issueGrant, verifyGrant, claimGrant,
-  readGrant, consumeGrant, appendReceipt, readReceipts, verifyLog, generateKeypair } from "../src/index.js";
+  readGrant, consumeGrant, readReceipts, verifyLog, generateKeypair } from "../src/index.js";
 
 const CLI = fileURLToPath(new URL("../bin/pi-crypto-gate.js", import.meta.url));
 const TO = "0x1111111111111111111111111111111111111111";
@@ -143,4 +143,53 @@ test("release-09: signed grants bind to the expected decision and policy", () =>
   assert.equal(claimGrant({ ...options, decisionId: "decision-b" }).reason, "grant_decision_mismatch");
   assert.equal(claimGrant({ ...options, policyVersion: "v2" }).reason, "grant_policy_mismatch");
   assert.equal(claimGrant(options).ok, true, "a mismatch must not consume the matching grant");
+});
+
+test("release-01: a configured gate public key refuses unsigned execution history", () => {
+  const dir = fresh();
+  const receipt = propose(dir);
+  const policy = join(dir, "policy.json");
+  writeFileSync(policy, JSON.stringify({ gatePublicKey: generateKeypair().publicKey }));
+  const result = cli(["execute", receipt.id, "--policy", policy], dir);
+  assert.equal(result.status, 4, result.stdout + result.stderr);
+  assert.match(result.stderr, /bad_signature/);
+});
+
+test("release-02: fresh approval under a tightened policy can execute", () => {
+  const dir = fresh();
+  const policy = join(dir, "policy.json");
+  writeFileSync(policy, JSON.stringify({ requireApprovalOverWei: "1" }));
+  const receipt = propose(dir, ["--policy", policy]);
+  assert.equal(cli(["approve", receipt.id, "--policy", policy], dir).status, 0);
+  assert.equal(cli(["execute", receipt.id, "--policy", policy], dir).status, 0);
+  assert.equal(verifyLog(readReceipts(join(dir, "receipts.jsonl"))).ok, true);
+});
+
+test("release-08: concurrent CLI executions record exactly one dry run", async () => {
+  const dir = fresh();
+  const receipt = propose(dir);
+  const env = { ...process.env, PI_CRYPTO_GATE_RECEIPT_LOG: join(dir, "receipts.jsonl"),
+    PI_CRYPTO_GATE_APPROVAL_DIR: join(dir, "approvals"), PI_CRYPTO_GATE_SIGNING_KEY: "" };
+  const codes = await Promise.all(Array.from({ length: 4 }, () => new Promise((resolve) => {
+    const child = spawn(process.execPath, [CLI, "execute", receipt.id, "--json"], { env, stdio: "ignore" });
+    child.once("exit", resolve);
+  })));
+  assert.equal(codes.filter((code) => code === 0).length, 1);
+  assert.ok(codes.every((code) => code === 0 || code === 4));
+  const records = readReceipts(join(dir, "receipts.jsonl"));
+  assert.equal(records.filter((r) => r.event === "executed").length, 1);
+  assert.equal(verifyLog(records).ok, true);
+});
+
+test("release-09: a changed CLI policy refuses the old grant without consuming it", () => {
+  const dir = fresh();
+  const receipt = propose(dir, ["--amount", "0.04eth"]);
+  assert.equal(cli(["approve", receipt.id], dir).status, 0);
+  const policy = join(dir, "policy.json");
+  writeFileSync(policy, JSON.stringify({ maxPerDayWei: "0.19eth" }));
+  const result = cli(["execute", receipt.id, "--policy", policy], dir);
+  assert.equal(result.status, 4, result.stdout + result.stderr);
+  assert.match(result.stderr, /grant_policy_mismatch/);
+  assert.equal(cli(["approve", receipt.id, "--policy", policy], dir).status, 4);
+  assert.equal(cli(["execute", receipt.id], dir).status, 0);
 });

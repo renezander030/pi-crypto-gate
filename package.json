@@ -34,7 +34,7 @@
   ],
   "scripts": {
     "demo": "node bin/pi-crypto-gate.js demo",
-    "test": "node --test",
+    "test": "node --test --test-concurrency=4",
     "zk:build": "node zk/scripts/build.mjs",
     "zk:ceremony": "node zk/scripts/build.mjs --ceremony",
     "zk:e2e": "sh zk/scripts/e2e-anvil.sh",

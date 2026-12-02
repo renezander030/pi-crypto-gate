@@ -16,8 +16,8 @@ Two optional paths cover different parts of the payment flow.
 ## Limitations
 
 - **Signer integration.** The bundled executor is a dry run. Real enforcement requires every signing path in scope to go through the gate and the owner to control the signer, policy, and approver credentials. Direct access to a wallet key can bypass the offchain gate. Action classes are currently supplied by the caller.
-- **Policy changes.** Execution rechecks hard blocks against current policy and recorded spend. The approval requirement comes from the original proposal.
-- **Receipt storage.** The hash chain checks internal consistency, and signatures authenticate signed entries. Detecting a truncated or rolled-back log requires a trusted copy or checkpoint outside the agent host.
+- **Policy changes.** Execution rechecks current policy and recorded spend, including a newly tightened approval threshold. Grants must match the proposal's decision and current policy version. When the policy changes, create a fresh proposal for approval. Custom policy version labels must change whenever their rules change.
+- **Receipt storage.** Approval and execution verify the hash chain first; a configured gate public key requires signed entries. The CLI serializes propose, approve and execute for each log; concurrent access refuses with a busy message and can be retried after the writer completes. An interrupted writer leaves a `.lock` beside the log: inspect the writer before removing that lock. Detecting a truncated or rolled-back log requires a trusted copy or checkpoint outside the agent host. Library callers must serialize the complete evaluate/execution cycle themselves; append operations alone serialize only the audit chain.
 - **Proof and sealed policy.** The proof covers the per-transaction cap. Daily budget, recipient rules, and approval thresholds remain offchain. The bundled proving key is for development. The sealed policy protects the confidentiality of configured limits and requires a trusted key box and evaluation flow. The two demos exercise separate flows.
 
 ## Reviewer demo
@@ -69,7 +69,7 @@ Other commands: `receipts`, `grants`, `keygen`, `demo`.
 
 ## The approval boundary
 
-An approval is a grant bound to one exact action, valid for a bounded window, and spendable once. Configure an Ed25519 approver public key to require signatures, and keep the matching private key outside the agent's writable root. Only one concurrent attempt can claim the same grant.
+An approval is a grant bound to one exact action, valid for a bounded window, and spendable once. Configure an Ed25519 approver public key to require signatures, and keep the matching private key outside the agent's writable root. Only one concurrent attempt can claim the same grant. Library callers can pass the expected `decisionId` and `policyVersion` to `verifyGrant` or `claimGrant`; the CLI always checks both.
 
 ## Execution is unwired on purpose
 
