@@ -2,6 +2,8 @@
 
 ## 0.4.1
 
+- Reject unsafe JavaScript integer amounts and malformed decimal quantities instead of rounding or partially parsing them. Evidence: https://github.com/Nodal-stellar/Nodal-AI/issues/920
+
 - Validate action digests before constructing grant-store paths or creating files. Evidence: https://github.com/renezander030/pi-crypto-gate/pull/1
 
 - Reject malformed, future-dated, expired and nonpositive approval windows. Evidence: https://github.com/renezander030/pi-crypto-gate/pull/1

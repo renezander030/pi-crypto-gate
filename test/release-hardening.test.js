@@ -70,3 +70,13 @@ test("release-04: grant filenames accept only action digests", () => {
   }
   assert.equal(existsSync(dir), false, "invalid names must not create the store");
 });
+
+test("release-05: amount parsing rejects rounded numbers and malformed decimals", () => {
+  assert.throws(() => parseAmount(Number.MAX_SAFE_INTEGER + 1), /safe integer/);
+  assert.equal(parseAmount("9007199254740993"), 9007199254740993n);
+  for (const value of ["1.2.3", "-1.2", "1e3", "", ".5"]) {
+    assert.throws(() => parseUnits(value, 6), /decimal/);
+  }
+  for (const decimals of [-1, 0.5, 37, NaN]) assert.throws(() => parseUnits("1", decimals), /decimals/);
+  assert.equal(parseUnits("1.25", 6), 1250000n);
+});
