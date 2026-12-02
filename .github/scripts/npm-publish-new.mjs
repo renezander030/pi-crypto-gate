@@ -4,14 +4,17 @@
 // npm refuses any version it already serves, so a plain `npm publish` (or `--workspaces`) fails the whole job on a
 // retry after a partial publish and on a workspace that was not bumped. This publishes each public package version
 // npm lacks, with provenance, and skips a version npm already serves with exactly the contents `npm pack` makes here
-// (same integrity); the same version with other contents fails. Every package is tried, so a retry finishes the rest,
+// (the same uncompressed tar bytes; the gzip bytes, and so dist.integrity, differ between npm and zlib versions even for
+// identical files); the same version with other contents fails. Every package is tried, so a retry finishes the rest,
 // and every failure is named. The skipped versions go to --out (already-published.json) and the step summary.
 //
 // Usage in the publish job (permissions: id-token: write; npm 11 for trusted publishing):
 //   node .github/scripts/npm-publish-new.mjs [--dir .] [--out already-published.json]
 // It reads only public registry metadata; npm publish authenticates through the workflow's OIDC token.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import {spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {publicPackages} from './npm-trust-proof.mjs';
@@ -33,11 +36,14 @@ export async function publishNew({dir = '.', fetchFn = fetch, exec = run, regist
       continue;
     }
     if (res.status === 200) {
-      const served = (await res.json())?.dist?.integrity || '';
-      const packed = exec('npm', ['pack', '--dry-run', '--json'], {cwd});
-      let mine = '';
-      try { mine = JSON.parse(packed.stdout || '[]')[0]?.integrity || ''; } catch { mine = ''; }
-      if (packed.status === 0 && mine && mine === served) r.skipped.push(id);
+      let same;
+      try {
+        same = await sameContents({tarball: (await res.json())?.dist?.tarball, cwd, fetchFn, exec});
+      } catch (e) {
+        r.failed.push(`${id}: npm already has this version and its contents could not be compared (${e.message})`);
+        continue;
+      }
+      if (same) r.skipped.push(id);
       else r.failed.push(`${id}: npm already has this version with other contents; raise the version`);
       continue;
     }
@@ -52,6 +58,25 @@ export async function publishNew({dir = '.', fetchFn = fetch, exec = run, regist
   r.ok = r.failed.length === 0;
   if (out) fs.writeFileSync(out, JSON.stringify(r.skipped) + '\n');
   return r;
+}
+
+// true when the tarball npm serves unpacks to the same tar bytes `npm pack` makes in cwd; throws when either side
+// cannot be read
+export async function sameContents({tarball, cwd, fetchFn = fetch, exec = run}) {
+  if (!tarball) throw new Error('npm names no tarball');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'npm-pack-'));
+  try {
+    const packed = exec('npm', ['pack', '--json', '--pack-destination', tmp], {cwd});
+    if (packed.status !== 0) throw new Error(`npm pack failed: ${String(packed.stderr || '').trim().split('\n').pop()}`);
+    const file = JSON.parse(packed.stdout || '[]')[0]?.filename;
+    if (!file) throw new Error('npm pack named no file');
+    const res = await fetchFn(tarball);
+    if (res.status !== 200) throw new Error(`the tarball answered ${res.status}`);
+    const served = zlib.gunzipSync(Buffer.from(await res.arrayBuffer()));
+    return served.equals(zlib.gunzipSync(fs.readFileSync(path.join(tmp, path.basename(file)))));
+  } finally {
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
 }
 
 export function summary(r) {
