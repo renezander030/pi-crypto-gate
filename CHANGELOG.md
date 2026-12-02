@@ -2,6 +2,8 @@
 
 ## 0.4.1
 
+- Reject malformed, future-dated, expired and nonpositive approval windows. Evidence: https://github.com/renezander030/pi-crypto-gate/pull/1
+
 - Compare unpacked npm archives when retrying publication, so equivalent packages compressed with different gzip encoders are recognized.
 - Report archive and registry read failures separately from changed package contents.
 - Verify the receipt chain before approving or executing; configured gate keys require signatures. Evidence: https://github.com/x402-foundation/x402/issues/3866

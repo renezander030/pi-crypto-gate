@@ -64,6 +64,11 @@ export function issueGrant(
   { actionHash, decisionId = null, policyVersion = null, ttlSeconds = 900, approver = "human", privateKey = null },
   { dir = approvalDir(), now = new Date() } = {},
 ) {
+  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds <= 0 ||
+      !Number.isFinite(now.getTime() + ttlSeconds * 1000) ||
+      Math.abs(now.getTime() + ttlSeconds * 1000) > 8.64e15) {
+    throw new TypeError("ttlSeconds must be a positive safe integer within the supported date range");
+  }
   const issuedAt = now.toISOString();
   const expiresAt = new Date(now.getTime() + ttlSeconds * 1000).toISOString();
   const payload = { actionHash, decisionId, policyVersion, issuedAt, expiresAt, approver };
@@ -99,7 +104,10 @@ export function isConsumed(actionHash, { dir = approvalDir() } = {}) {
 export function verifyGrant(grant, { actionHash, approverPublicKey = null, now = new Date() } = {}) {
   if (!grant) return { valid: false, reason: "grant_missing" };
   if (grant.actionHash !== actionHash) return { valid: false, reason: "grant_action_mismatch" };
-  if (!grant.expiresAt || Date.parse(grant.expiresAt) <= now.getTime()) {
+  const issued = typeof grant.issuedAt === "string" ? Date.parse(grant.issuedAt) : NaN;
+  const expires = typeof grant.expiresAt === "string" ? Date.parse(grant.expiresAt) : NaN;
+  if (!Number.isFinite(issued) || !Number.isFinite(expires) || !Number.isFinite(now.getTime()) ||
+      issued > now.getTime() || expires <= issued || expires <= now.getTime()) {
     return { valid: false, reason: "grant_expired" };
   }
   if (approverPublicKey) {

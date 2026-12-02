@@ -46,3 +46,17 @@ test("release-02: current approval threshold applies to previously allowed actio
   assert.match(result.stderr, /grant_missing/);
   assert.equal(readReceipts(join(dir, "receipts.jsonl")).length, 1);
 });
+
+test("release-03: malformed and future grant windows fail closed", () => {
+  const dir = fresh();
+  const now = new Date("2026-01-01T00:00:00Z");
+  const grant = issueGrant({ actionHash: HASH, ttlSeconds: 60 }, { dir, now });
+  for (const change of [{ expiresAt: "invalid" }, { issuedAt: "invalid" },
+    { issuedAt: "2026-01-01T00:00:30Z" }, { expiresAt: grant.issuedAt }]) {
+    assert.equal(verifyGrant({ ...grant, ...change }, { actionHash: HASH, now }).valid, false);
+  }
+  assert.equal(verifyGrant(grant, { actionHash: HASH, now }).valid, true);
+  for (const ttlSeconds of [0, -1, Infinity, NaN, 0.1]) {
+    assert.throws(() => issueGrant({ actionHash: HASH, ttlSeconds }, { dir, now }), /ttlSeconds/);
+  }
+});
