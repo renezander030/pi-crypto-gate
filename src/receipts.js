@@ -118,7 +118,7 @@ export function spentTodayWei(records, now = new Date()) {
  * Recompute the chain and every signature.
  * @returns {{ok:boolean, count:number, signed:number, entries:Array, firstBadSeq:number|null, reason:string|null}}
  */
-export function verifyLog(records, { publicKey = null } = {}) {
+export function verifyLog(records, { publicKey = null, requireSignatures = false } = {}) {
   const entries = [];
   let ok = true;
   let signed = 0;
@@ -131,7 +131,7 @@ export function verifyLog(records, { publicKey = null } = {}) {
     const recomputed = hashOf(body);
     const hashOk = recomputed === hash;
     const chainOk = (body.prev ?? null) === expectedPrev;
-    const sigOk = sig ? (publicKey ? verifyMessage(hash, sig, publicKey) : null) : null;
+    const sigOk = sig ? (publicKey ? verifyMessage(hash, sig, publicKey) : null) : requireSignatures ? false : null;
     if (sig) signed += 1;
     const entryOk = hashOk && chainOk && sigOk !== false;
     if (!entryOk && ok) {

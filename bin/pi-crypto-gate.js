@@ -77,6 +77,18 @@ function gateKey() {
   return readKeyFile(process.env.PI_CRYPTO_GATE_SIGNING_KEY);
 }
 
+/** Approval and execution consume only an intact, authenticated audit trail. */
+function verifiedReceipts(logPath, policy) {
+  const records = readReceipts(logPath);
+  const result = verifyLog(records, { publicKey: policy.gatePublicKey,
+    requireSignatures: Boolean(policy.gatePublicKey) });
+  if (!result.ok) {
+    console.error(`refused: receipt log ${result.reason} at seq ${result.firstBadSeq}`);
+    process.exit(EXIT.refused);
+  }
+  return records;
+}
+
 function printDecision(result, { json } = {}) {
   if (json) {
     console.log(JSON.stringify(result, null, 2));
@@ -143,7 +155,7 @@ function cmdApprove(args) {
   }
   const logPath = args.log || defaultLogPath();
   const policy = resolvePolicy(args);
-  const rec = readReceipts(logPath).find((r) => r.id === id && r.event === "proposed");
+  const rec = verifiedReceipts(logPath, policy).find((r) => r.id === id && r.event === "proposed");
   if (!rec) {
     console.error(`no proposed receipt with id ${id}`);
     process.exit(EXIT.refused);
@@ -214,7 +226,7 @@ function cmdExecute(args) {
   }
   const logPath = args.log || defaultLogPath();
   const policy = resolvePolicy(args);
-  const records = readReceipts(logPath);
+  const records = verifiedReceipts(logPath, policy);
   const proposed = records.find((r) => r.id === id && r.event === "proposed");
   if (!proposed) {
     console.error(`no proposed receipt with id ${id}`);

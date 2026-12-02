@@ -1,0 +1,37 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync, spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { evaluate, normalizePolicy, parseAmount, parseUnits, issueGrant, verifyGrant, claimGrant,
+  readGrant, consumeGrant, appendReceipt, readReceipts, verifyLog, generateKeypair } from "../src/index.js";
+
+const CLI = fileURLToPath(new URL("../bin/pi-crypto-gate.js", import.meta.url));
+const TO = "0x1111111111111111111111111111111111111111";
+const HASH = "a".repeat(64);
+const proposal = { to: TO, amount: "1", chainId: 8453 };
+const fresh = () => mkdtempSync(join(tmpdir(), "pcg-hardening-"));
+function cli(args, dir) {
+  return spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env: { ...process.env,
+    PI_CRYPTO_GATE_RECEIPT_LOG: join(dir, "receipts.jsonl"), PI_CRYPTO_GATE_APPROVAL_DIR: join(dir, "approvals"),
+    PI_CRYPTO_GATE_APPROVER_KEY: join(dir, "approvals", "approver.key"), PI_CRYPTO_GATE_SIGNING_KEY: "" } });
+}
+function propose(dir, extra = []) {
+  assert.equal(cli(["propose", "--to", TO, "--amount", "1", "--chain", "8453", ...extra], dir).status, 0);
+  return readReceipts(join(dir, "receipts.jsonl")).at(-1);
+}
+
+test("release-01: approve and execute refuse an altered receipt chain", () => {
+  for (const command of ["approve", "execute"]) {
+    const dir = fresh();
+    const receipt = propose(dir);
+    const log = join(dir, "receipts.jsonl");
+    writeFileSync(log, readFileSync(log, "utf8").replace('"amount":"1"', '"amount":"2"'));
+    const result = cli([command, receipt.id], dir);
+    assert.equal(result.status, 4, result.stdout + result.stderr);
+    assert.match(result.stderr, /content_altered/);
+    assert.equal(readReceipts(log).length, 1);
+  }
+});
