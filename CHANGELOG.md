@@ -2,6 +2,8 @@
 
 ## 0.4.1
 
+- Normalize labelled policies and reject invalid caps, approval lifetimes, allowlists and boolean rules. Evidence: https://github.com/Nodal-stellar/Nodal-AI/issues/920
+
 - Block explicit unknown action classes and allowances without a valid spender. Evidence: https://github.com/x402-foundation/x402/issues/3866
 
 - Reject unsafe JavaScript integer amounts and malformed decimal quantities instead of rounding or partially parsing them. Evidence: https://github.com/Nodal-stellar/Nodal-AI/issues/920

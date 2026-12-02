@@ -51,7 +51,7 @@ export function actionHashOf(proposal, { assetKey, actionClass, amount } = {}) {
  * @returns {object} decision record
  */
 export function evaluate(proposal, policy, spentToday = 0n) {
-  const p = policy && policy.version ? policy : normalizePolicy(policy);
+  const p = normalizePolicy(policy);
   const checks = [];
   const reasons = [];
   let decision = "allow";

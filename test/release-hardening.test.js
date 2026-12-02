@@ -92,3 +92,14 @@ test("release-06: explicit unknown action classes cannot become transfers", () =
   assert.equal(allowance.decision, "block");
   assert.ok(allowance.reasons.includes("invalid-spender"));
 });
+
+test("release-07: policy labels cannot bypass normalization and invalid rules are refused", () => {
+  assert.equal(evaluate(proposal, { version: "custom" }).decision, "allow");
+  for (const policy of [{ approvalTtlSeconds: 0 }, { approvalTtlSeconds: Infinity },
+    { allowUnlimitedAllowance: "false" }, { maxPerDayWei: -1n }, { chainAllowlist: [NaN] },
+    { recipientDenylist: ["typo"] }, { tokens: { bad: {} } }]) {
+    assert.throws(() => normalizePolicy(policy), /policy\./);
+  }
+  const normalized = normalizePolicy({ maxPerTxWei: "2", version: "custom" });
+  assert.equal(evaluate({ ...proposal, amount: "3" }, normalized).decision, "block");
+});
