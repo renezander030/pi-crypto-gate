@@ -110,9 +110,11 @@ export function isConsumed(actionHash, { dir = approvalDir() } = {}) {
  * Check a grant against an action. Returns `{ valid, reason }`; `reason` is a
  * stable machine-readable code.
  */
-export function verifyGrant(grant, { actionHash, approverPublicKey = null, now = new Date() } = {}) {
+export function verifyGrant(grant, { actionHash, decisionId, policyVersion, approverPublicKey = null, now = new Date() } = {}) {
   if (!grant) return { valid: false, reason: "grant_missing" };
   if (grant.actionHash !== actionHash) return { valid: false, reason: "grant_action_mismatch" };
+  if (decisionId !== undefined && grant.decisionId !== decisionId) return { valid: false, reason: "grant_decision_mismatch" };
+  if (policyVersion !== undefined && grant.policyVersion !== policyVersion) return { valid: false, reason: "grant_policy_mismatch" };
   const issued = typeof grant.issuedAt === "string" ? Date.parse(grant.issuedAt) : NaN;
   const expires = typeof grant.expiresAt === "string" ? Date.parse(grant.expiresAt) : NaN;
   if (!Number.isFinite(issued) || !Number.isFinite(expires) || !Number.isFinite(now.getTime()) ||
@@ -153,9 +155,9 @@ export function consumeGrant(actionHash, { dir = approvalDir(), now = new Date()
 /**
  * Full check-and-spend used before execution: verify, then consume atomically.
  */
-export function claimGrant({ actionHash, approverPublicKey = null, dir = approvalDir(), now = new Date() } = {}) {
+export function claimGrant({ actionHash, decisionId, policyVersion, approverPublicKey = null, dir = approvalDir(), now = new Date() } = {}) {
   const grant = readGrant(actionHash, { dir });
-  const verdict = verifyGrant(grant, { actionHash, approverPublicKey, now });
+  const verdict = verifyGrant(grant, { actionHash, decisionId, policyVersion, approverPublicKey, now });
   if (!verdict.valid) return { ok: false, reason: verdict.reason, grant };
   const consumed = consumeGrant(actionHash, { dir, now });
   if (!consumed.ok) return { ok: false, reason: consumed.reason, grant };

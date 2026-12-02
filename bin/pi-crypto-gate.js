@@ -46,6 +46,8 @@ const GRANT_HELP = {
   grant_missing: "no approval grant for this action",
   grant_expired: "the approval grant has expired",
   grant_action_mismatch: "the grant does not match this action",
+  grant_decision_mismatch: "the grant belongs to a different decision",
+  grant_policy_mismatch: "the grant belongs to a different policy; propose again under the current policy",
   grant_unsigned: "the grant carries no approver signature",
   grant_bad_signature: "the grant signature does not match policy.approverPublicKey",
   grant_already_consumed: "that approval was already spent; a retry needs a new one",
@@ -170,6 +172,10 @@ function cmdApprove(args) {
     console.error(`refused: receipt ${id} was BLOCKED by policy and cannot be approved`);
     exit(EXIT.refused);
   }
+  if (rec.policyVersion !== policy.version) {
+    console.error("refused: policy changed since this proposal; propose again under the current policy");
+    exit(EXIT.refused);
+  }
   if (rec.expiresAt && Date.parse(rec.expiresAt) <= Date.now()) {
     console.error(`refused: receipt ${id} passed its approval window (${rec.expiresAt})`);
     exit(EXIT.refused);
@@ -259,6 +265,8 @@ function cmdExecute(args) {
   if (proposed.status === "needs_approval" || recheck.decision === "needs_approval") {
     const claim = claimGrant({
       actionHash: proposed.actionHash,
+      decisionId: proposed.decisionId,
+      policyVersion: policy.version,
       approverPublicKey: policy.approverPublicKey,
     });
     if (!claim.ok) {

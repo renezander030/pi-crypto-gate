@@ -134,3 +134,13 @@ test("release-08: concurrent receipt writers preserve one complete audit chain",
   assert.equal(verifyLog(records).ok, true, "concurrent append must not fork the chain");
   assert.deepEqual(records.map((r) => r.seq), Array.from({ length: 120 }, (_, i) => i));
 });
+
+test("release-09: signed grants bind to the expected decision and policy", () => {
+  const dir = fresh();
+  const { privateKey, publicKey } = generateKeypair();
+  issueGrant({ actionHash: HASH, decisionId: "decision-a", policyVersion: "v1", privateKey }, { dir });
+  const options = { actionHash: HASH, decisionId: "decision-a", policyVersion: "v1", approverPublicKey: publicKey, dir };
+  assert.equal(claimGrant({ ...options, decisionId: "decision-b" }).reason, "grant_decision_mismatch");
+  assert.equal(claimGrant({ ...options, policyVersion: "v2" }).reason, "grant_policy_mismatch");
+  assert.equal(claimGrant(options).ok, true, "a mismatch must not consume the matching grant");
+});
