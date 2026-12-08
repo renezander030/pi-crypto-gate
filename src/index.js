@@ -1,5 +1,6 @@
 // Public API for pi-crypto-gate.
 export { evaluate, actionHashOf } from "./gate.js";
+export { checkedReceipts, checkReceipt, claimReceiptApproval } from "./authorization.js";
 export { defaultPolicy, normalizePolicy, loadPolicy } from "./policy.js";
 export {
   appendReceipt,

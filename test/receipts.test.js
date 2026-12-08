@@ -93,12 +93,13 @@ test("signed receipts verify with the gate public key and fail with a stranger's
   assert.equal(bad.reason, "bad_signature");
 });
 
-test("an unsigned log still chains, and reports nothing signed", () => {
+test("an unsigned log chains without a key but fails when authentication is required", () => {
   const logPath = logFile();
   seed(logPath);
-  const result = verifyLog(readReceipts(logPath), { publicKey: generateKeypair().publicKey });
+  const result = verifyLog(readReceipts(logPath));
   assert.equal(result.ok, true);
   assert.equal(result.signed, 0);
+  assert.equal(verifyLog(readReceipts(logPath), { publicKey: generateKeypair().publicKey }).ok, false);
 });
 
 test("executed spend is summed per asset", () => {
