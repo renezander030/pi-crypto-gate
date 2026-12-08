@@ -32,18 +32,10 @@ import {
   isKeyFileExposed,
 } from "../src/signing.js";
 import { dryRunExecute } from "../src/executor.js";
+import { checkedReceipts, checkReceipt, claimReceiptApproval } from "../src/authorization.js";
 
 const GLYPH = { allow: "✅", needs_approval: "⏸", block: "⛔" };
 const EXIT = { allow: 0, needs_approval: 0, block: 3, refused: 4, usage: 2 };
-
-const GRANT_HELP = {
-  grant_missing: "no approval grant for this action",
-  grant_expired: "the approval grant has expired",
-  grant_action_mismatch: "the grant does not match this action",
-  grant_unsigned: "the grant carries no approver signature",
-  grant_bad_signature: "the grant signature does not match policy.approverPublicKey",
-  grant_already_consumed: "that approval was already spent; a retry needs a new one",
-};
 
 function parseArgs(argv) {
   const args = { _: [] };
@@ -108,7 +100,7 @@ function cmdPropose(args) {
   }
   const logPath = args.log || defaultLogPath();
   const policy = resolvePolicy(args);
-  const records = readReceipts(logPath);
+  const records = checkedReceipts(readReceipts(logPath), policy);
   // The nonce makes two otherwise identical proposals distinct actions, so an
   // approval for one can never authorise the other.
   const nonce = `${Date.now()}-${records.length}`;
@@ -143,15 +135,7 @@ function cmdApprove(args) {
   }
   const logPath = args.log || defaultLogPath();
   const policy = resolvePolicy(args);
-  const rec = readReceipts(logPath).find((r) => r.id === id && r.event === "proposed");
-  if (!rec) {
-    console.error(`no proposed receipt with id ${id}`);
-    process.exit(EXIT.refused);
-  }
-  if (rec.status === "block") {
-    console.error(`refused: receipt ${id} was BLOCKED by policy and cannot be approved`);
-    process.exit(EXIT.refused);
-  }
+  const rec = checkReceipt(readReceipts(logPath), id, policy).receipt;
   if (rec.expiresAt && Date.parse(rec.expiresAt) <= Date.now()) {
     console.error(`refused: receipt ${id} passed its approval window (${rec.expiresAt})`);
     process.exit(EXIT.refused);
@@ -169,9 +153,9 @@ function cmdApprove(args) {
     process.exit(EXIT.refused);
   }
   const privateKey = readKeyFile(keyPath);
-  if (policy.approverPublicKey && !privateKey) {
+  if (!policy.approverPublicKey || !privateKey) {
     console.error(
-      `refused: policy requires a signed approval but no approver key at ${keyPath}.\n` +
+      `refused: approval requires policy.approverPublicKey and a matching approver key at ${keyPath}.\n` +
         "Create one with: pi-crypto-gate keygen --approver",
     );
     process.exit(EXIT.refused);
@@ -215,39 +199,9 @@ function cmdExecute(args) {
   const logPath = args.log || defaultLogPath();
   const policy = resolvePolicy(args);
   const records = readReceipts(logPath);
-  const proposed = records.find((r) => r.id === id && r.event === "proposed");
-  if (!proposed) {
-    console.error(`no proposed receipt with id ${id}`);
-    process.exit(EXIT.refused);
-  }
-  if (proposed.status === "block") {
-    console.error(`refused: receipt ${id} was BLOCKED by policy`);
-    process.exit(EXIT.refused);
-  }
-  if (records.some((r) => r.id === id && r.event === "executed")) {
-    console.error(`refused: receipt ${id} was already executed`);
-    process.exit(EXIT.refused);
-  }
-
-  // Re-check against live spend, so an approval granted earlier cannot slip past
-  // a cap that later payments have since consumed.
-  const recheck = evaluate({ ...proposed.proposal }, policy, spentToday(records));
-  if (recheck.decision === "block") {
-    console.error(`refused: receipt ${id} would now be blocked (${recheck.reasons.join(", ")})`);
-    process.exit(EXIT.refused);
-  }
-
-  // A held payment needs a valid grant, spent here and never reusable.
-  if (proposed.status === "needs_approval") {
-    const claim = claimGrant({
-      actionHash: proposed.actionHash,
-      approverPublicKey: policy.approverPublicKey,
-    });
-    if (!claim.ok) {
-      console.error(`refused: ${GRANT_HELP[claim.reason] ?? claim.reason} (${claim.reason})`);
-      process.exit(EXIT.refused);
-    }
-  }
+  const checked = checkReceipt(records, id, policy);
+  const proposed = checked.receipt;
+  claimReceiptApproval(checked, policy);
 
   const run = dryRunExecute(proposed.proposal);
   appendEvent(id, "executed", {
@@ -521,4 +475,9 @@ function main() {
   }
 }
 
-main();
+try {
+  main();
+} catch (err) {
+  console.error(err.message);
+  process.exit(EXIT.refused);
+}

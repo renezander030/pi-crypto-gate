@@ -18,6 +18,7 @@ import { proveCapPolicy, verifyCapPolicy, proofFromCalldata, publicInputsOf } fr
 import { buildEnvelope, parseEnvelope } from "./envelope.js";
 import { isHexAddress } from "./abi.js";
 import { terminate } from "./deps.js";
+import { checkReceipt, claimReceiptApproval } from "../../src/authorization.js";
 
 const EXIT = { ok: 0, usage: 2, refused: 4 };
 const USAGE = `usage: pi-crypto-gate zk init --token <0xaddr> [--params <file>] [--force]
@@ -106,11 +107,8 @@ async function cmdProve(args) {
   if (!Number.isInteger(validFor) || validFor <= 0) fail("--valid-for must be a positive integer (seconds)", EXIT.usage);
 
   const records = readReceipts(logPath);
-  const rec = records.find((r) => r.id === id && r.event === "proposed");
-  if (!rec) fail(`no proposed receipt with id ${id}`);
-  const approved = records.some((r) => r.id === id && r.event === "approved");
-  if (rec.status === "block") fail(`refused: receipt ${id} was BLOCKED by policy; nothing to prove`);
-  if (rec.status === "needs_approval" && !approved) fail(`refused: receipt ${id} is held for a human; approve it first`);
+  const checked = checkReceipt(records, id, policy);
+  const rec = checked.receipt;
   const p = rec.proposal;
   if (!p.token || p.token.toLowerCase() !== params.token) {
     fail(`refused: receipt ${id} moves ${p.token ?? "the native asset"}; the zk params are for ${params.token}`);
@@ -122,6 +120,7 @@ async function cmdProve(args) {
   const value = BigInt(p.amount);
   if (value > cap) fail(`refused: ${formatAsset(value, asset)} is above the cap ${formatAsset(cap, asset)}; no proof exists for it`);
 
+  claimReceiptApproval(checked, policy);
   const paths = assertArtifacts();
   const commit = await paramsCommit({ version: params.version, cap, salt: params.salt });
   const chainId = p.chainId;

@@ -1,8 +1,8 @@
 // Approval grants. A grant authorises exactly one action, once, for a bounded
 // window, and carries a signature the gate can check without the signing key.
 //
-// The grant store and the approver key live outside the agent's working root,
-// so an agent can request an approval but cannot mint one.
+// Isolation of the approver key and consumed-marker store is the integrator's
+// responsibility. A separate path alone does not isolate a same-user process.
 import { writeFileSync, readFileSync, existsSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
@@ -58,7 +58,7 @@ export function isInside(parent, child) {
 
 /**
  * Mint a signed grant for one action. `privateKey` is the approver key; without
- * it the grant is unsigned and a policy carrying `approverPublicKey` rejects it.
+ * it the grant is unsigned and verifyGrant/claimGrant reject it.
  */
 export function issueGrant(
   { actionHash, decisionId = null, policyVersion = null, ttlSeconds = 900, approver = "human", privateKey = null },
@@ -99,7 +99,13 @@ export function isConsumed(actionHash, { dir = approvalDir() } = {}) {
 export function verifyGrant(grant, { actionHash, approverPublicKey = null, now = new Date() } = {}) {
   if (!grant) return { valid: false, reason: "grant_missing" };
   if (grant.actionHash !== actionHash) return { valid: false, reason: "grant_action_mismatch" };
-  if (!grant.expiresAt || Date.parse(grant.expiresAt) <= now.getTime()) {
+  if (!approverPublicKey) return { valid: false, reason: "grant_approver_key_required" };
+  const issued = Date.parse(grant.issuedAt);
+  const expires = Date.parse(grant.expiresAt);
+  if (!Number.isFinite(issued) || !Number.isFinite(expires) || expires <= issued || issued > now.getTime()) {
+    return { valid: false, reason: "grant_invalid_window" };
+  }
+  if (expires <= now.getTime()) {
     return { valid: false, reason: "grant_expired" };
   }
   if (approverPublicKey) {

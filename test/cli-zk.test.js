@@ -5,7 +5,8 @@ import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readReceipts } from "../src/receipts.js";
+import { generateKeypair, writeKeyFile } from "../src/signing.js";
+import { readReceipts, appendEvent } from "../src/receipts.js";
 import { artifactPaths, missingArtifacts } from "../zk/src/artifacts.js";
 
 const CLI = fileURLToPath(new URL("../bin/pi-crypto-gate.js", import.meta.url));
@@ -19,9 +20,13 @@ const needsArtifacts = missing.length ? `zk artifacts missing (${missing.join(",
 function workspace({ requireApprovalOver = "250.0" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "pcg-zk-"));
   const policy = join(dir, "policy.json");
+  const key = generateKeypair();
+  const store = mkdtempSync(join(tmpdir(), "pcg-zk-store-"));
+  writeKeyFile(join(store, "approver.key"), key.privateKey);
   writeFileSync(
     policy,
     JSON.stringify({
+      approverPublicKey: key.publicKey,
       chainAllowlist: [31337],
       tokens: { [USDC]: { symbol: "USDC", decimals: 6, maxPerTx: "250.0", maxPerDay: "1000.0", requireApprovalOver } },
     }),
@@ -32,7 +37,7 @@ function workspace({ requireApprovalOver = "250.0" } = {}) {
     log: join(dir, "receipts.jsonl"),
     params: join(dir, "zk-params.json"),
     // The approval store must sit outside the working directory, as in production.
-    store: mkdtempSync(join(tmpdir(), "pcg-zk-store-")),
+    store,
   };
 }
 
@@ -123,6 +128,17 @@ test("zk prove refuses a held payment until a human approves it", () => {
   assert.doesNotMatch(after.stderr, /held for a human/);
 });
 
+test("zk prove refuses a forged approval event without a signed grant", () => {
+  const ws = workspace({ requireApprovalOver: "100.0" });
+  assert.equal(run(["zk", "init", "--token", USDC], ws).code, 0);
+  assert.equal(propose(ws, "150.0").code, 0);
+  const id = lastId(ws.log);
+  appendEvent(id, "approved", { logPath: ws.log });
+  const r = run(["zk", "prove", id, "--account", ACCOUNT, "--policy", ws.policy], ws);
+  assert.equal(r.code, 4);
+  assert.match(r.stderr, /grant_missing/);
+});
+
 test("zk prove turns an allowed receipt into an envelope that zk verify accepts", { skip: needsArtifacts }, () => {
   const ws = workspace();
   run(["zk", "init", "--token", USDC], ws);
@@ -144,6 +160,9 @@ test("zk prove turns an allowed receipt into an envelope that zk verify accepts"
   const events = readReceipts(ws.log).filter((r) => r.id === id).map((r) => r.event);
   assert.deepEqual(events, ["proposed", "proved"]);
   assert.equal(run(["verify"], ws).code, 0);
+  const replay = run(["zk", "prove", id, "--account", ACCOUNT, "--policy", ws.policy], ws);
+  assert.equal(replay.code, 4);
+  assert.match(replay.stderr, /already executed or proved/);
 
   const ok = run(["zk", "verify", out], ws);
   assert.equal(ok.code, 0, ok.stderr);

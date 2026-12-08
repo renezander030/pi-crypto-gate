@@ -60,9 +60,9 @@ pi-crypto-gate keygen --approver          # writes the key 0600, prints the publ
 # put that public key in the policy as "approverPublicKey"
 ```
 
-With `approverPublicKey` set, only grants carrying a matching signature are honoured.
+Held payments require `approverPublicKey` and a matching signed grant. An unset key refuses release; it no longer enables unsigned grants. Current policy can add an approval requirement at execution. Proof issuance uses the same validation and consumes the same grant; an `approved` receipt alone is not authorization. A failed proof attempt after claiming a grant also spends it.
 
-This bounds an agent confined to its working directory. An agent with unrestricted shell access to the host can still reach the key, which is what out-of-band sign-off is for.
+The working-directory check is a configuration check, not OS isolation. Enforcement requires a trusted service/user to own policy, keys, receipt state and consumed markers, plus exclusive control of the signer. Deleting a consumed marker permits replay and truncating a log rolls back daily spend. Serialize distinct executions or reserve their budget atomically in that service. Split payments below the approval threshold remain possible within the daily cap.
 
 ## Receipts
 
@@ -76,7 +76,7 @@ pi-crypto-gate verify --pubkey <base64>
    chain intact
 ```
 
-Set `PI_CRYPTO_GATE_SIGNING_KEY` (from `keygen --gate`) and every line is also signed with Ed25519, so a third party can check the log against the public key without holding anything secret. `verify` exits `4` on a broken chain, which makes it a usable CI step.
+Set `PI_CRYPTO_GATE_SIGNING_KEY` (from `keygen --gate`) and every line is also signed with Ed25519, so a third party can check the log against the public key without holding anything secret. A configured `gatePublicKey` requires a valid signature on every line, including during proposal, approval, execution and proof issuance. `verify` exits `4` on a broken chain or a missing/invalid required signature. A trusted external checkpoint is still needed to detect suffix truncation or a complete rollback.
 
 ## Policy keys
 

@@ -5,13 +5,15 @@ import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { generateKeypair, writeKeyFile } from "../src/signing.js";
 import { readReceipts } from "../src/receipts.js";
 
 const CLI = fileURLToPath(new URL("../bin/pi-crypto-gate.js", import.meta.url));
 const TO = "0x1111111111111111111111111111111111111111";
 const USDC = "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48";
 
-function run(args, { log, store, gateKey, cwd } = {}) {
+function run(args, { log, store, gateKey, cwd, policy } = {}) {
+  if (policy) args = [...args, "--policy", policy];
   const env = { ...process.env };
   if (log) env.PI_CRYPTO_GATE_RECEIPT_LOG = log;
   // Keep every run's approval store off the real home directory.
@@ -33,6 +35,16 @@ function freshLog() {
 
 function freshStore() {
   return mkdtempSync(join(tmpdir(), "pcg-store-"));
+}
+
+function signedContext() {
+  const log = freshLog();
+  const store = freshStore();
+  const key = generateKeypair();
+  writeKeyFile(join(store, "approver.key"), key.privateKey);
+  const policy = join(store, "policy.json");
+  writeFileSync(policy, JSON.stringify({ approverPublicKey: key.publicKey }));
+  return { log, store, policy };
 }
 
 function lastId(log) {
@@ -73,12 +85,12 @@ test("execute refuses a blocked receipt", () => {
 });
 
 test("approve + execute path moves an allowed payment to executed (dry run)", () => {
-  const log = freshLog();
-  const store = freshStore();
-  run(["propose", "--to", TO, "--amount", "0.04eth", "--chain", "8453"], { log, store }); // needs_approval
+  const ctx = signedContext();
+  const { log } = ctx;
+  run(["propose", "--to", TO, "--amount", "0.04eth", "--chain", "8453"], ctx); // needs_approval
   const id = lastId(log);
-  assert.equal(run(["approve", id], { log, store }).code, 0);
-  const exec = run(["execute", id], { log, store });
+  assert.equal(run(["approve", id], ctx).code, 0);
+  const exec = run(["execute", id], ctx);
   assert.equal(exec.code, 0);
   assert.match(exec.stdout, /no funds moved/);
 });
@@ -93,13 +105,13 @@ test("a held payment cannot execute without an approval", () => {
 });
 
 test("an approval is spent once; the same execute cannot run twice", () => {
-  const log = freshLog();
-  const store = freshStore();
-  run(["propose", "--to", TO, "--amount", "0.04eth", "--chain", "8453"], { log, store });
+  const ctx = signedContext();
+  const { log } = ctx;
+  run(["propose", "--to", TO, "--amount", "0.04eth", "--chain", "8453"], ctx);
   const id = lastId(log);
-  run(["approve", id], { log, store });
-  assert.equal(run(["execute", id], { log, store }).code, 0);
-  const replay = run(["execute", id], { log, store });
+  run(["approve", id], ctx);
+  assert.equal(run(["execute", id], ctx).code, 0);
+  const replay = run(["execute", id], ctx);
   assert.equal(replay.code, 4);
 });
 
@@ -163,14 +175,14 @@ test("verify reports an intact chain and fails on an edited log", () => {
 });
 
 test("grants lists a minted grant and marks it consumed after execute", () => {
-  const log = freshLog();
-  const store = freshStore();
-  run(["propose", "--to", TO, "--amount", "0.04eth", "--chain", "8453"], { log, store });
+  const ctx = signedContext();
+  const { log } = ctx;
+  run(["propose", "--to", TO, "--amount", "0.04eth", "--chain", "8453"], ctx);
   const id = lastId(log);
-  run(["approve", id], { log, store });
-  assert.match(run(["grants"], { log, store }).stdout, /valid/);
-  run(["execute", id], { log, store });
-  assert.match(run(["grants"], { log, store }).stdout, /consumed/);
+  run(["approve", id], ctx);
+  assert.match(run(["grants"], ctx).stdout, /valid/);
+  run(["execute", id], ctx);
+  assert.match(run(["grants"], ctx).stdout, /consumed/);
 });
 
 test("demo runs end to end and reports the block", () => {

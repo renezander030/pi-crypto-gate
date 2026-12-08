@@ -131,7 +131,7 @@ export function verifyLog(records, { publicKey = null } = {}) {
     const recomputed = hashOf(body);
     const hashOk = recomputed === hash;
     const chainOk = (body.prev ?? null) === expectedPrev;
-    const sigOk = sig ? (publicKey ? verifyMessage(hash, sig, publicKey) : null) : null;
+    const sigOk = publicKey ? Boolean(sig) && verifyMessage(hash, sig, publicKey) : null;
     if (sig) signed += 1;
     const entryOk = hashOk && chainOk && sigOk !== false;
     if (!entryOk && ok) {

@@ -35,6 +35,7 @@
   "scripts": {
     "demo": "node bin/pi-crypto-gate.js demo",
     "test": "node --test",
+    "test:core": "node --test test/attacks.test.js test/cli.test.js test/gate.test.js test/grants.test.js test/money.test.js test/receipts.test.js test/tokens.test.js",
     "zk:build": "node zk/scripts/build.mjs",
     "zk:ceremony": "node zk/scripts/build.mjs --ceremony",
     "zk:e2e": "sh zk/scripts/e2e-anvil.sh",

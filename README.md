@@ -5,7 +5,7 @@
 ## Safety approach
 
 1. The gate checks the proposal against the owner's per-asset spending caps, chain and counterparty rules, and allowed action classes.
-2. A held proposal can proceed after approval. With an approver public key configured, the gate requires a signed grant bound to the exact action. The grant expires and can be spent once. The approver keeps the signing key outside the agent's writable environment.
+2. A held proposal can proceed only with a signed grant and a configured approver public key. The grant binds the exact action, expires and can be spent once. The approver keeps the signing key outside the agent's writable environment.
 3. The CLI rechecks policy and recorded spend before execution. Receipt verification checks the hash chain and can verify signatures with the gate's public key.
 
 Two optional paths cover different parts of the payment flow.
@@ -16,8 +16,9 @@ Two optional paths cover different parts of the payment flow.
 ## Limitations
 
 - **Signer integration.** The bundled executor is a dry run. Real enforcement requires every signing path in scope to go through the gate and the owner to control the signer, policy, and approver credentials. Direct access to a wallet key can bypass the offchain gate. Action classes are currently supplied by the caller.
-- **Policy changes.** Execution rechecks hard blocks against current policy and recorded spend. The approval requirement comes from the original proposal.
+- **Policy changes.** Execution and proof issuance recheck current policy, recorded spend and the action hash. Either the original or current policy requiring approval makes a signed grant mandatory. An `approved` log event alone grants no authority.
 - **Receipt storage.** The hash chain checks internal consistency, and signatures authenticate signed entries. Detecting a truncated or rolled-back log requires a trusted copy or checkpoint outside the agent host.
+- **Host isolation.** A directory outside the working directory is not a security boundary against a process with the same OS user's permissions. The policy, receipt signing key, receipt log and consumed-grant markers must be controlled by a separate trusted service/user for enforcement. Writable markers permit replay after deletion; writable unsigned logs permit forged spend history. This CLI does not establish that isolation. Daily-cap checks assume serialized execution; concurrent distinct payments need a trusted atomic budget reservation. Splitting payments below the approval threshold can avoid individual approvals up to the daily cap.
 - **Proof and sealed policy.** The proof covers the per-transaction cap. Daily budget, recipient rules, and approval thresholds remain offchain. The bundled proving key is for development. The sealed policy protects the confidentiality of configured limits and requires a trusted key box and evaluation flow. The two demos exercise separate flows.
 
 ## Reviewer demo
@@ -69,7 +70,7 @@ Other commands: `receipts`, `grants`, `keygen`, `demo`.
 
 ## The approval boundary
 
-An approval is a grant bound to one exact action, valid for a bounded window, and spendable once. Configure an Ed25519 approver public key to require signatures, and keep the matching private key outside the agent's writable root. Only one concurrent attempt can claim the same grant.
+An approval is a grant bound to one exact action, valid for a bounded window, and spendable once. Configure an Ed25519 approver public key and keep the matching private key outside the agent's writable root. Held payments refuse execution when that key is unset; unsigned approvals are refused. Only one concurrent attempt can claim the same grant while its consumed marker is preserved. Proof issuance also claims the grant, so execution and proof generation share its single use.
 
 ## Execution is unwired on purpose
 
@@ -142,6 +143,17 @@ Part of the pi-* agent-harness family, alongside [pi-gate](https://github.com/re
 - an optional signer wrapper, so the gate sits on the signing path for SDK callers
 
 ## Tests
+
+Run the core gate and attack checks from a fresh checkout with just Node.js 20+ (no dependency install or circuit build):
+
+```sh
+npm run test:core
+npm run demo
+```
+
+The attack set covers signed-grant replay, recipient substitution, forged approval events, missing approver keys, malformed validity windows, signature stripping, stricter policy at execution, and split payments exhausting the daily budget. These are author-written regression cases, not an independent security audit. They cover sequential execution with intact local state; rollback and concurrent-budget attacks require the protected service described above.
+
+For optional proof and sealed-policy checks:
 
 ```sh
 npm ci
