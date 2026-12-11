@@ -22,7 +22,7 @@ function baseDefaults() {
     allowUnlimitedAllowance: false,
     // How long an approval grant stays valid.
     approvalTtlSeconds: 900,
-    // Base64 spki Ed25519 key. When set, only grants it signed are honoured.
+    // Base64 spki Ed25519 key. Required to release any held payment.
     approverPublicKey: null,
     // Base64 spki Ed25519 key `verify` checks receipt signatures against.
     gatePublicKey: null,

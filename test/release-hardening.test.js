@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { writeKeyFile } from "../src/signing.js";
 import { evaluate, normalizePolicy, parseAmount, parseUnits, issueGrant, verifyGrant, claimGrant,
   readGrant, consumeGrant, readReceipts, verifyLog, generateKeypair } from "../src/index.js";
 
@@ -13,8 +14,27 @@ const TO = "0x1111111111111111111111111111111111111111";
 const HASH = "a".repeat(64);
 const proposal = { to: TO, amount: "1", chainId: 8453 };
 const fresh = () => mkdtempSync(join(tmpdir(), "pcg-hardening-"));
+// Approvals need a configured approver key: every CLI run here uses a policy naming the key kept in the test's approval store.
+const approverKeys = new Map();
+function signedArgs(args, dir) {
+  if (!approverKeys.has(dir)) {
+    const key = generateKeypair();
+    writeKeyFile(join(dir, "approvals", "approver.key"), key.privateKey);
+    approverKeys.set(dir, key.publicKey);
+  }
+  const approverPublicKey = approverKeys.get(dir);
+  const at = args.indexOf("--policy");
+  if (at < 0) {
+    const file = join(dir, "policy-signed.json");
+    if (!existsSync(file)) writeFileSync(file, JSON.stringify({ approverPublicKey }));
+    return [...args, "--policy", file];
+  }
+  const policy = JSON.parse(readFileSync(args[at + 1], "utf8"));
+  if (!policy.approverPublicKey) writeFileSync(args[at + 1], JSON.stringify({ ...policy, approverPublicKey }));
+  return args;
+}
 function cli(args, dir) {
-  return spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env: { ...process.env,
+  return spawnSync(process.execPath, [CLI, ...signedArgs(args, dir)], { encoding: "utf8", env: { ...process.env,
     PI_CRYPTO_GATE_RECEIPT_LOG: join(dir, "receipts.jsonl"), PI_CRYPTO_GATE_APPROVAL_DIR: join(dir, "approvals"),
     PI_CRYPTO_GATE_APPROVER_KEY: join(dir, "approvals", "approver.key"), PI_CRYPTO_GATE_SIGNING_KEY: "" } });
 }
@@ -50,12 +70,13 @@ test("release-02: current approval threshold applies to previously allowed actio
 test("release-03: malformed and future grant windows fail closed", () => {
   const dir = fresh();
   const now = new Date("2026-01-01T00:00:00Z");
-  const grant = issueGrant({ actionHash: HASH, ttlSeconds: 60 }, { dir, now });
+  const { privateKey, publicKey } = generateKeypair();
+  const grant = issueGrant({ actionHash: HASH, ttlSeconds: 60, privateKey }, { dir, now });
   for (const change of [{ expiresAt: "invalid" }, { issuedAt: "invalid" },
     { issuedAt: "2026-01-01T00:00:30Z" }, { expiresAt: grant.issuedAt }]) {
-    assert.equal(verifyGrant({ ...grant, ...change }, { actionHash: HASH, now }).valid, false);
+    assert.equal(verifyGrant({ ...grant, ...change }, { actionHash: HASH, approverPublicKey: publicKey, now }).valid, false);
   }
-  assert.equal(verifyGrant(grant, { actionHash: HASH, now }).valid, true);
+  assert.equal(verifyGrant(grant, { actionHash: HASH, approverPublicKey: publicKey, now }).valid, true);
   for (const ttlSeconds of [0, -1, Infinity, NaN, 0.1]) {
     assert.throws(() => issueGrant({ actionHash: HASH, ttlSeconds }, { dir, now }), /ttlSeconds/);
   }

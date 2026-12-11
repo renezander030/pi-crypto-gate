@@ -161,7 +161,8 @@ export function verifyLog(records, { publicKey = null, requireSignatures = false
     const recomputed = hashOf(body);
     const hashOk = recomputed === hash;
     const chainOk = (body.prev ?? null) === expectedPrev;
-    const sigOk = sig ? (publicKey ? verifyMessage(hash, sig, publicKey) : null) : requireSignatures ? false : null;
+    // a configured key needs a valid signature on every entry; without one, required signatures must at least be present
+    const sigOk = publicKey ? Boolean(sig) && verifyMessage(hash, sig, publicKey) : !sig && requireSignatures ? false : null;
     if (sig) signed += 1;
     const entryOk = hashOk && chainOk && sigOk !== false;
     if (!entryOk && ok) {
