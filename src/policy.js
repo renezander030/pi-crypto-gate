@@ -1,7 +1,7 @@
 // Policy: the rules the gate enforces before any payment can go onchain.
 // Data only — it knows nothing about signing or execution.
 import { readFileSync } from "node:fs";
-import { parseAmount } from "./money.js";
+import { parseAmount, isAddress } from "./money.js";
 import { ACTION_CLASSES } from "./actions.js";
 import { hashOf } from "./canonical.js";
 
@@ -45,12 +45,23 @@ export function defaultPolicy() {
  * `requireApprovalOver` holds every payment in that token for a human.
  */
 export function normalizePolicy(input = {}) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("policy.expected an object");
   const d = baseDefaults();
   const src = { ...d, ...input };
   const amt = (v, fallback) => parseAmount(v === undefined || v === null ? fallback : v);
 
+  for (const field of ["chainAllowlist", "recipientAllowlist", "recipientDenylist", "allowedActions"]) {
+    if (!Array.isArray(src[field])) throw new TypeError(`policy.${field}: expected an array`);
+  }
+  if (typeof src.allowUnlimitedAllowance !== "boolean") throw new TypeError("policy.allowUnlimitedAllowance: expected a boolean");
+  if (!src.tokens || typeof src.tokens !== "object" || Array.isArray(src.tokens)) throw new TypeError("policy.tokens: expected an object");
+  for (const field of ["recipientAllowlist", "recipientDenylist"]) {
+    if (!src[field].every(isAddress)) throw new TypeError(`policy.${field}: expected addresses`);
+  }
+
   const tokens = {};
   for (const [addr, raw] of Object.entries(src.tokens ?? {})) {
+    if (!isAddress(addr)) throw new TypeError(`policy.tokens: invalid token address "${addr}"`);
     const key = String(addr).toLowerCase();
     if (raw === null || typeof raw !== "object") {
       throw new Error(`policy.tokens["${addr}"]: expected an object`);
@@ -97,6 +108,18 @@ export function normalizePolicy(input = {}) {
     approverPublicKey: src.approverPublicKey ?? null,
     gatePublicKey: src.gatePublicKey ?? null,
   };
+
+  if (!normalized.chainAllowlist.every((id) => Number.isSafeInteger(id) && id > 0)) {
+    throw new TypeError("policy.chainAllowlist: expected positive safe integer chain IDs");
+  }
+  if (!Number.isSafeInteger(normalized.approvalTtlSeconds) || normalized.approvalTtlSeconds <= 0 ||
+      normalized.approvalTtlSeconds > 8640000000000) {
+    throw new TypeError("policy.approvalTtlSeconds: expected a positive safe integer within the supported date range");
+  }
+  for (const value of [normalized.maxPerTxWei, normalized.maxPerDayWei, normalized.requireApprovalOverWei,
+    ...Object.values(tokens).flatMap((t) => [t.maxPerTx, t.maxPerDay, t.requireApprovalOver])]) {
+    if (value < 0n) throw new TypeError("policy.caps: amounts must be nonnegative");
+  }
 
   // Identifies the exact ruleset a decision was made under.
   normalized.version = input.version ?? `v${hashOf(normalized).slice(0, 12)}`;

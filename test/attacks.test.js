@@ -33,7 +33,7 @@ test("forged unsigned grant cannot release a held payment without a trusted key"
 test("address swap with a freshly rehashed receipt still cannot use the original approval", () => {
   const f = fixture();
   const original = f.add();
-  issueGrant({ actionHash: original.actionHash, privateKey: f.key.privateKey }, { dir: f.dir });
+  issueGrant({ actionHash: original.actionHash, decisionId: original.decisionId, policyVersion: original.policyVersion, privateKey: f.key.privateKey }, { dir: f.dir });
   const swapped = f.add("0.04eth", OTHER, "two");
   const checked = checkReceipt(readReceipts(f.logPath), swapped.id, f.policy);
   assert.throws(() => claimReceiptApproval(checked, f.policy, { dir: f.dir }), /grant_missing/);
@@ -52,7 +52,7 @@ test("an edited recipient with the old action hash is refused even with a recomp
 test("signed exact-action grant releases once and blocks a replay", () => {
   const f = fixture();
   const rec = f.add();
-  issueGrant({ actionHash: rec.actionHash, privateKey: f.key.privateKey }, { dir: f.dir });
+  issueGrant({ actionHash: rec.actionHash, decisionId: rec.decisionId, policyVersion: rec.policyVersion, privateKey: f.key.privateKey }, { dir: f.dir });
   const checked = checkReceipt(readReceipts(f.logPath), rec.id, f.policy);
   claimReceiptApproval(checked, f.policy, { dir: f.dir });
   assert.throws(() => claimReceiptApproval(checked, f.policy, { dir: f.dir }), /grant_already_consumed/);
@@ -87,7 +87,7 @@ test("split payments exhaust the daily cap at execution even when proposed toget
 test("a malformed or future grant validity window fails closed", () => {
   const f = fixture();
   const rec = f.add();
-  const grant = issueGrant({ actionHash: rec.actionHash, privateKey: f.key.privateKey }, { dir: f.dir });
+  const grant = issueGrant({ actionHash: rec.actionHash, decisionId: rec.decisionId, policyVersion: rec.policyVersion, privateKey: f.key.privateKey }, { dir: f.dir });
   for (const patch of [{ expiresAt: "garbage" }, { issuedAt: "garbage" }, { issuedAt: "2999-01-01" }]) {
     assert.equal(verifyGrant({ ...grant, ...patch }, { actionHash: rec.actionHash, approverPublicKey: f.key.publicKey }).reason, "grant_invalid_window");
   }

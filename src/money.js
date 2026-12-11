@@ -21,8 +21,8 @@ export function isAddress(s) {
 export function parseAmount(input, decimals = 18) {
   if (typeof input === "bigint") return input;
   if (typeof input === "number") {
-    if (!Number.isInteger(input)) {
-      throw new Error(`parseAmount: number ${input} is not an integer wei value; pass a string like "${input}eth"`);
+    if (!Number.isSafeInteger(input)) {
+      throw new Error(`parseAmount: number ${input} is not a safe integer wei value; pass an exact string instead`);
     }
     return BigInt(input);
   }
@@ -52,6 +52,12 @@ export function parseAmount(input, decimals = 18) {
 
 /** "1.5", 18 -> 1500000000000000000n. Rejects more fractional digits than `decimals`. */
 export function parseUnits(decimalString, decimals) {
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) {
+    throw new TypeError("parseUnits: decimals must be an integer 0-36");
+  }
+  if (typeof decimalString !== "string" || !/^\d+(\.\d+)?$/.test(decimalString)) {
+    throw new TypeError("parseUnits: expected a nonnegative decimal string");
+  }
   const [whole, frac = ""] = String(decimalString).split(".");
   if (frac.length > decimals) {
     throw new Error(`parseUnits: "${decimalString}" has more than ${decimals} fractional digits`);

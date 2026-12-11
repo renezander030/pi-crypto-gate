@@ -20,11 +20,19 @@ export function approverKeyPath() {
 }
 
 function grantPath(actionHash, dir = approvalDir()) {
+  validateActionHash(actionHash);
   return join(dir, `${actionHash}.grant.json`);
 }
 
 function consumedPath(actionHash, dir = approvalDir()) {
+  validateActionHash(actionHash);
   return join(dir, `${actionHash}.consumed`);
+}
+
+function validateActionHash(actionHash) {
+  if (typeof actionHash !== "string" || !/^[a-f0-9]{64}$/.test(actionHash)) {
+    throw new TypeError("actionHash must be a lowercase SHA-256 digest");
+  }
 }
 
 /**
@@ -64,6 +72,12 @@ export function issueGrant(
   { actionHash, decisionId = null, policyVersion = null, ttlSeconds = 900, approver = "human", privateKey = null },
   { dir = approvalDir(), now = new Date() } = {},
 ) {
+  const path = grantPath(actionHash, dir);
+  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds <= 0 ||
+      !Number.isFinite(now.getTime() + ttlSeconds * 1000) ||
+      Math.abs(now.getTime() + ttlSeconds * 1000) > 8.64e15) {
+    throw new TypeError("ttlSeconds must be a positive safe integer within the supported date range");
+  }
   const issuedAt = now.toISOString();
   const expiresAt = new Date(now.getTime() + ttlSeconds * 1000).toISOString();
   const payload = { actionHash, decisionId, policyVersion, issuedAt, expiresAt, approver };
@@ -72,7 +86,7 @@ export function issueGrant(
     signature: privateKey ? signMessage(canonicalJson(payload), privateKey) : null,
   };
   mkdirSync(dir, { recursive: true });
-  writeFileSync(grantPath(actionHash, dir), JSON.stringify(grant, null, 2) + "\n", { mode: 0o600 });
+  writeFileSync(path, JSON.stringify(grant, null, 2) + "\n", { mode: 0o600 });
   return grant;
 }
 
@@ -96,13 +110,16 @@ export function isConsumed(actionHash, { dir = approvalDir() } = {}) {
  * Check a grant against an action. Returns `{ valid, reason }`; `reason` is a
  * stable machine-readable code.
  */
-export function verifyGrant(grant, { actionHash, approverPublicKey = null, now = new Date() } = {}) {
+export function verifyGrant(grant, { actionHash, decisionId, policyVersion, approverPublicKey = null, now = new Date() } = {}) {
   if (!grant) return { valid: false, reason: "grant_missing" };
   if (grant.actionHash !== actionHash) return { valid: false, reason: "grant_action_mismatch" };
   if (!approverPublicKey) return { valid: false, reason: "grant_approver_key_required" };
-  const issued = Date.parse(grant.issuedAt);
-  const expires = Date.parse(grant.expiresAt);
-  if (!Number.isFinite(issued) || !Number.isFinite(expires) || expires <= issued || issued > now.getTime()) {
+  if (decisionId !== undefined && grant.decisionId !== decisionId) return { valid: false, reason: "grant_decision_mismatch" };
+  if (policyVersion !== undefined && grant.policyVersion !== policyVersion) return { valid: false, reason: "grant_policy_mismatch" };
+  const issued = typeof grant.issuedAt === "string" ? Date.parse(grant.issuedAt) : NaN;
+  const expires = typeof grant.expiresAt === "string" ? Date.parse(grant.expiresAt) : NaN;
+  if (!Number.isFinite(issued) || !Number.isFinite(expires) || !Number.isFinite(now.getTime()) ||
+      issued > now.getTime() || expires <= issued) {
     return { valid: false, reason: "grant_invalid_window" };
   }
   if (expires <= now.getTime()) {
@@ -124,10 +141,11 @@ export function verifyGrant(grant, { actionHash, approverPublicKey = null, now =
  * next — a failed broadcast needs a fresh approval, never a retry of this one.
  */
 export function consumeGrant(actionHash, { dir = approvalDir(), now = new Date() } = {}) {
+  const path = consumedPath(actionHash, dir);
   mkdirSync(dir, { recursive: true });
   try {
     writeFileSync(
-      consumedPath(actionHash, dir),
+      path,
       JSON.stringify({ actionHash, consumedAt: now.toISOString() }) + "\n",
       { flag: "wx", mode: 0o600 },
     );
@@ -141,9 +159,9 @@ export function consumeGrant(actionHash, { dir = approvalDir(), now = new Date()
 /**
  * Full check-and-spend used before execution: verify, then consume atomically.
  */
-export function claimGrant({ actionHash, approverPublicKey = null, dir = approvalDir(), now = new Date() } = {}) {
+export function claimGrant({ actionHash, decisionId, policyVersion, approverPublicKey = null, dir = approvalDir(), now = new Date() } = {}) {
   const grant = readGrant(actionHash, { dir });
-  const verdict = verifyGrant(grant, { actionHash, approverPublicKey, now });
+  const verdict = verifyGrant(grant, { actionHash, decisionId, policyVersion, approverPublicKey, now });
   if (!verdict.valid) return { ok: false, reason: verdict.reason, grant };
   const consumed = consumeGrant(actionHash, { dir, now });
   if (!consumed.ok) return { ok: false, reason: consumed.reason, grant };

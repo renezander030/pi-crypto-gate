@@ -1,6 +1,6 @@
 {
   "name": "pi-crypto-gate",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Pi-family policy gate between an AI agent and an onchain wallet: propose a payment, the gate allows it, holds it for human approval, or blocks it, with an append-only receipt log. Optional zero-knowledge spending policy (ERC-8366): a Groth16 proof that an allowed payment is within a private cap, verified on chain. Optional sealed policy (homomorphic encryption, Microsoft SEAL): the agent host checks payments against rules it cannot read. Sits downstream of a crypto screener; pairs with pi-gate.",
   "license": "MIT",
   "author": "Rene Zander",
@@ -34,8 +34,8 @@
   ],
   "scripts": {
     "demo": "node bin/pi-crypto-gate.js demo",
-    "test": "node --test",
-    "test:core": "node --test test/attacks.test.js test/cli.test.js test/gate.test.js test/grants.test.js test/money.test.js test/receipts.test.js test/tokens.test.js",
+    "test": "node --test --test-concurrency=4",
+    "test:core": "node --test test/attacks.test.js test/cli.test.js test/gate.test.js test/grants.test.js test/money.test.js test/receipts.test.js test/release-hardening.test.js test/tokens.test.js",
     "zk:build": "node zk/scripts/build.mjs",
     "zk:ceremony": "node zk/scripts/build.mjs --ceremony",
     "zk:e2e": "sh zk/scripts/e2e-anvil.sh",

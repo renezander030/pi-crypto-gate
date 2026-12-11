@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { isAddress } from "./money.js";
 import { normalizePolicy } from "./policy.js";
 import { NATIVE, resolveAsset, parseAssetAmount, formatAsset } from "./assets.js";
-import { classifyAction, counterpartyOf, isUnlimitedAllowance } from "./actions.js";
+import { ACTION_CLASSES, classifyAction, counterpartyOf, isUnlimitedAllowance } from "./actions.js";
 import { hashOf } from "./canonical.js";
 
 /** @typedef {"allow"|"needs_approval"|"block"} Decision */
@@ -51,7 +51,7 @@ export function actionHashOf(proposal, { assetKey, actionClass, amount } = {}) {
  * @returns {object} decision record
  */
 export function evaluate(proposal, policy, spentToday = 0n) {
-  const p = policy && policy.version ? policy : normalizePolicy(policy);
+  const p = normalizePolicy(policy);
   const checks = [];
   const reasons = [];
   let decision = "allow";
@@ -76,10 +76,13 @@ export function evaluate(proposal, policy, spentToday = 0n) {
   }
   // A zero allowance is a revocation, so only value-moving actions need > 0.
   const amountOk = amount !== null && (actionClass === "allowance" ? amount >= 0n : amount > 0n);
+  if (proposal.action !== undefined && !ACTION_CLASSES.includes(proposal.action)) {
+    block("invalid-action", "action must be a supported action class");
+  }
   if (!isAddress(proposal.to)) block("invalid-recipient", `not an address: ${proposal.to}`);
   if (!amountOk) block("invalid-amount", `not a valid amount for ${actionClass}: ${proposal.amount}`);
   if (!Number.isInteger(proposal.chainId)) block("invalid-chain", `chainId not an integer: ${proposal.chainId}`);
-  if (proposal.spender !== undefined && proposal.spender !== null && !isAddress(proposal.spender)) {
+  if ((actionClass === "allowance" || (proposal.spender !== undefined && proposal.spender !== null)) && !isAddress(proposal.spender)) {
     block("invalid-spender", `not an address: ${proposal.spender}`);
   }
 
