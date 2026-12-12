@@ -13,6 +13,7 @@ test:
     GIT_DEPTH: "0"
     HUSKY: "0"
   script:
-    - node --version
+    # The FHE wasm needs Node 22 (wasm GC and exception opcodes).
+    - npx -y -p node@22 -- node --version
     - npm ci --no-audit --no-fund
-    - npm test
+    - npx -y -p node@22 -- npm test
