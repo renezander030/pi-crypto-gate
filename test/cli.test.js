@@ -180,9 +180,10 @@ test("grants lists a minted grant and marks it consumed after execute", () => {
   run(["propose", "--to", TO, "--amount", "0.04eth", "--chain", "8453"], ctx);
   const id = lastId(log);
   run(["approve", id], ctx);
-  assert.match(run(["grants"], ctx).stdout, /valid/);
+  const store = { log, store: ctx.store };
+  assert.match(run(["grants"], store).stdout, /valid/);
   run(["execute", id], ctx);
-  assert.match(run(["grants"], ctx).stdout, /consumed/);
+  assert.match(run(["grants"], store).stdout, /consumed/);
 });
 
 test("demo runs end to end and reports the block", () => {

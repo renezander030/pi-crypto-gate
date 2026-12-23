@@ -3,7 +3,8 @@
 // Each line carries its own hash and the hash of the line before it, so the log
 // is a chain: altering or removing an entry breaks every entry after it. With a
 // gate key configured each line is also signed, and `verifyLog` reports both.
-import { appendFileSync, readFileSync, mkdirSync, existsSync, openSync, closeSync, unlinkSync, realpathSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync, mkdirSync, existsSync, openSync, closeSync, unlinkSync, realpathSync } from "node:fs";
+import { hostname } from "node:os";
 import { dirname, basename, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { hashOf } from "./canonical.js";
@@ -34,6 +35,7 @@ export function withReceiptLogLock(logPath, operation) {
   }
   heldLocks.add(canonical);
   try {
+    writeFileSync(fd, JSON.stringify({ pid: process.pid, host: hostname(), acquiredAt: new Date().toISOString() }) + "\n");
     return operation();
   } finally {
     heldLocks.delete(canonical);
@@ -120,16 +122,20 @@ function assetKeyOfRecord(record) {
   return record?.proposal?.asset?.key ?? (record?.proposal?.token ? String(record.proposal.token).toLowerCase() : NATIVE);
 }
 
+/** Events that release a payment: an execution, or a proof anyone can settle. */
+const RELEASE_EVENTS = new Set(["executed", "proved"]);
+
 /**
- * Executed spend for the given UTC day, per asset. Executed spend, not merely
- * proposed, is what counts against a daily cap.
+ * Released spend for the given UTC day, per asset. A payment counts once it is
+ * executed or a proof is issued for it; a mere proposal does not. A proof
+ * counts on the day it is issued, whenever it settles.
  * @returns {Record<string,string>} asset key -> base-unit total
  */
 export function spentToday(records, now = new Date()) {
   const day = now.toISOString().slice(0, 10);
   const totals = {};
   for (const r of records) {
-    if (r.event !== "executed" || !r.proposal || String(r.at).slice(0, 10) !== day) continue;
+    if (!RELEASE_EVENTS.has(r.event) || !r.proposal || String(r.at).slice(0, 10) !== day) continue;
     // An allowance moves nothing, so it never counts against a spend cap.
     if (r.proposal.action && r.proposal.action === "allowance") continue;
     if (r.proposal.amount === null || r.proposal.amount === undefined) continue;

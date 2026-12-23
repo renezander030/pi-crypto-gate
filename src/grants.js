@@ -3,7 +3,8 @@
 //
 // Isolation of the approver key and consumed-marker store is the integrator's
 // responsibility. A separate path alone does not isolate a same-user process.
-import { writeFileSync, readFileSync, existsSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
+import { writeFileSync, readFileSync, existsSync, mkdirSync, readdirSync, realpathSync, renameSync, unlinkSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { canonicalJson } from "./canonical.js";
@@ -86,7 +87,18 @@ export function issueGrant(
     signature: privateKey ? signMessage(canonicalJson(payload), privateKey) : null,
   };
   mkdirSync(dir, { recursive: true });
-  writeFileSync(path, JSON.stringify(grant, null, 2) + "\n", { mode: 0o600 });
+  // Publish only a complete document; a failed refresh keeps the previous grant.
+  const temporary = join(dir, `.${actionHash}.${randomUUID()}.tmp`);
+  try {
+    writeFileSync(temporary, JSON.stringify(grant, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+    renameSync(temporary, path);
+  } catch (error) {
+    // An exclusive-create collision belongs to another writer.
+    if (error.code !== "EEXIST") {
+      try { unlinkSync(temporary); } catch {}
+    }
+    throw error;
+  }
   return grant;
 }
 

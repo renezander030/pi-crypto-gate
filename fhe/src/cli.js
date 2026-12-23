@@ -10,12 +10,12 @@ import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 import { loadPolicy, normalizePolicy } from "../../src/policy.js";
 import { readReceipts, appendEvent, defaultLogPath } from "../../src/receipts.js";
-import { readKeyFile, signMessage, verifyMessage } from "../../src/signing.js";
+import { gateSigningKey, readKeyFile, signMessage, verifyMessage } from "../../src/signing.js";
 import { approverKeyPath, isInside } from "../../src/grants.js";
 import { actionHashOf } from "../../src/gate.js";
 import { formatAsset } from "../../src/assets.js";
 import { canonicalJson, sha256 } from "../../src/canonical.js";
-import { isAddress, parseAmount } from "../../src/money.js";
+import { isAddress, isChainId, parseTokenAmount } from "../../src/money.js";
 import {
   generateKeys,
   ownerSession,
@@ -57,7 +57,6 @@ function fail(msg, code = EXIT.refused) {
   process.exit(code);
 }
 const str = (v) => (v === true ? undefined : v);
-const gateKey = () => readKeyFile(process.env.PI_CRYPTO_GATE_SIGNING_KEY);
 const policyOf = (args) => (args.policy ? loadPolicy(args.policy) : normalizePolicy({}));
 
 export async function runFhe(args) {
@@ -129,19 +128,20 @@ async function cmdSeal(args) {
 }
 
 async function cmdEvaluate(args) {
+  const gateKey = gateSigningKey();
   const to = str(args.to);
   const amountInput = str(args.amount);
   const token = str(args.token);
   const chainId = args.chain !== undefined ? Number(args.chain) : NaN;
   if (!to || amountInput === undefined || !token || Number.isNaN(chainId)) fail(USAGE, EXIT.usage);
   if (!isAddress(to)) fail(`refused: not an address: ${to}`);
-  if (!Number.isInteger(chainId)) fail(`refused: chainId not an integer: ${args.chain}`);
+  if (!isChainId(chainId)) fail(`refused: the chain ID must be a positive whole number: ${args.chain}`);
   const bundle = readBundle(str(args.bundle) || defaultBundleDir());
   if (String(token).toLowerCase() !== bundle.policy.token) fail(`refused: the bundle is sealed for ${bundle.policy.token}, not ${token}`);
   const asset = { key: bundle.policy.token, symbol: bundle.policy.symbol, decimals: bundle.policy.decimals };
   let amount;
   try {
-    amount = parseAmount(amountInput, asset.decimals);
+    amount = parseTokenAmount(amountInput, asset.decimals);
   } catch {
     fail(`refused: not a valid amount: ${amountInput}`);
   }
@@ -181,7 +181,7 @@ async function cmdEvaluate(args) {
   const outPath = str(args.out) || defaultVerdictPath(logPath, id);
   writeVerdict(outPath, verdict);
   const verdictSha256 = sha256(canonicalJson(sealed));
-  appendEvent(id, "fhe-sealed", { logPath, proposal, actionHash, detail: { verdictSha256, bundle: bundle.policy.token }, privateKey: gateKey() });
+  appendEvent(id, "fhe-sealed", { logPath, proposal, actionHash, detail: { verdictSha256, bundle: bundle.policy.token }, privateKey: gateKey });
   if (args.json) {
     console.log(JSON.stringify({ id, actionHash, verdict: outPath, verdictSha256, proposal }, null, 2));
     return;
@@ -226,6 +226,7 @@ async function cmdOpen(args) {
 }
 
 async function cmdApply(args) {
+  const gateKey = gateSigningKey();
   const file = args._[1];
   if (!file) fail(USAGE, EXIT.usage);
   const verdict = readVerdict(file);
@@ -254,7 +255,7 @@ async function cmdApply(args) {
     proposal: verdict.proposal,
     actionHash: verdict.actionHash,
     detail: { decision: opened.decision, reasons: opened.reasons, checks: opened.checks, signed: Boolean(signature), counted },
-    privateKey: gateKey(),
+    privateKey: gateKey,
   });
   if (args.json) {
     console.log(JSON.stringify({ id: verdict.id, decision: opened.decision, reasons: opened.reasons, counted, signed: Boolean(signature) }, null, 2));

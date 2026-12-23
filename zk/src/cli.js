@@ -7,8 +7,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { loadPolicy, normalizePolicy } from "../../src/policy.js";
-import { readReceipts, appendEvent, defaultLogPath } from "../../src/receipts.js";
-import { readKeyFile } from "../../src/signing.js";
+import { readReceipts, appendEvent, defaultLogPath, withReceiptLogLock } from "../../src/receipts.js";
+import { gateSigningKey } from "../../src/signing.js";
 import { formatAsset } from "../../src/assets.js";
 import { sha256 } from "../../src/canonical.js";
 import { paramsCommit, toBytes32 } from "./commit.js";
@@ -34,7 +34,6 @@ function fail(msg, code = EXIT.refused) {
 
 const str = (v) => (v === true ? undefined : v);
 const policyOf = (args) => (args.policy ? loadPolicy(args.policy) : normalizePolicy({}));
-const gateKey = () => readKeyFile(process.env.PI_CRYPTO_GATE_SIGNING_KEY);
 
 /** The token's per-transaction cap from the gate policy: the number the proof hides. */
 function capOf(policy, token) {
@@ -96,6 +95,19 @@ async function cmdCommit(args) {
   console.log("   register it on the account for a payment's nonce: allowPolicy(nonce, paramsCommit, verifier)");
 }
 
+/** Run under the receipt lock, waiting briefly for another writer to finish. */
+async function whenLogIsFree(logPath, operation, waitMs = 5000) {
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    try {
+      return withReceiptLogLock(logPath, operation);
+    } catch (error) {
+      if (error.code !== "EBUSY" || Date.now() > deadline) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  }
+}
+
 async function cmdProve(args) {
   const id = args._[1];
   const account = str(args.account);
@@ -106,6 +118,7 @@ async function cmdProve(args) {
   const validFor = Number(str(args["valid-for"]) ?? 3600);
   if (!Number.isInteger(validFor) || validFor <= 0) fail("--valid-for must be a positive integer (seconds)", EXIT.usage);
 
+  const gateKey = gateSigningKey();
   const records = readReceipts(logPath);
   const checked = checkReceipt(records, id, policy);
   const rec = checked.receipt;
@@ -158,13 +171,18 @@ async function cmdProve(args) {
   };
   const outPath = str(args.out) || join(dirname(logPath), "zk", `${id}.envelope.json`);
   mkdirSync(dirname(outPath), { recursive: true });
-  writeFileSync(outPath, JSON.stringify(out, null, 2) + "\n", { mode: 0o600 });
-  appendEvent(id, "proved", {
-    logPath,
-    proposal: p,
-    actionHash: rec.actionHash,
-    detail: { account: out.account, chainId, nonce, paramsCommit: out.paramsCommit, envelopeSha256: sha256(env.envelope) },
-    privateKey: gateKey(),
+  // Proving takes a while, so another payment may have used the budget since the
+  // first check. Check again and record the spend before the envelope exists.
+  await whenLogIsFree(logPath, () => {
+    checkReceipt(readReceipts(logPath), id, policy);
+    appendEvent(id, "proved", {
+      logPath,
+      proposal: p,
+      actionHash: rec.actionHash,
+      detail: { account: out.account, chainId, nonce, paramsCommit: out.paramsCommit, envelopeSha256: sha256(env.envelope) },
+      privateKey: gateKey,
+    });
+    writeFileSync(outPath, JSON.stringify(out, null, 2) + "\n", { mode: 0o600 });
   });
   if (args.json) {
     console.log(JSON.stringify(out, null, 2));
