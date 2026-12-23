@@ -28,9 +28,9 @@ A token the policy does not configure has no caps to enforce, so the gate refuse
 }
 ```
 
-Daily spend is tracked per asset, so a day of USDC payments leaves the ETH budget untouched. Omitting `requireApprovalOver` holds every payment in that token for a human.
+Daily spend is tracked per asset, so a day of USDC payments leaves the ETH budget untouched. A payment counts once it is executed or `zk prove` issues a proof for it. A proof counts on the UTC day it is issued, whenever it is settled. Omitting `requireApprovalOver` holds every payment in that token for a human.
 
-Native amounts accept `eth` / `gwei` suffixes or a raw wei integer. Token amounts are read in that token's `decimals`, where a bare integer is base units and a decimal value is whole tokens.
+Native amounts accept `eth` / `gwei` suffixes or a raw wei integer. Token amounts are read in that token's `decimals`, where a bare integer is base units and a decimal value is whole tokens. The `eth`, `gwei` and `wei` suffixes belong to the native coin: a token amount is then blocked as `invalid-amount`, and a token cap stops the policy from loading.
 
 ## Action classes
 
@@ -76,7 +76,7 @@ pi-crypto-gate verify --pubkey <base64>
    chain intact
 ```
 
-Set `PI_CRYPTO_GATE_SIGNING_KEY` (from `keygen --gate`) and every line is also signed with Ed25519, so a third party can check the log against the public key without holding anything secret. A configured `gatePublicKey` requires a valid signature on every line, including during proposal, approval, execution and proof issuance. `verify` exits `4` on a broken chain or a missing/invalid required signature. A trusted external checkpoint is still needed to detect suffix truncation or a complete rollback.
+Set `PI_CRYPTO_GATE_SIGNING_KEY` to the path of a key from `keygen --gate`, and every line is also signed with Ed25519, so a third party can check the log against the public key without holding anything secret. A path that names a missing or damaged key stops the command before it records anything or uses up an approval. A configured `gatePublicKey` requires a valid signature on every line, including during proposal, approval, execution and proof issuance. `verify` exits `4` on a broken chain or a missing/invalid required signature. A trusted external checkpoint is still needed to detect suffix truncation or a complete rollback.
 
 ## Policy keys
 
@@ -97,7 +97,7 @@ Set `PI_CRYPTO_GATE_SIGNING_KEY` (from `keygen --gate`) and every line is also s
 }
 ```
 
-An empty `recipientAllowlist` or `chainAllowlist` means "no restriction on that axis"; the denylist is checked first either way. A partial policy is merged over the defaults, so overriding one cap leaves the rest intact. Every decision records the `policyVersion` it was made under. See [`examples/policy.json`](../examples/policy.json).
+An empty `recipientAllowlist` or `chainAllowlist` means "no restriction on that axis"; the denylist is checked first either way. A partial policy is merged over the defaults, so overriding one cap leaves the rest intact. A rule name outside this list is refused, here and inside a token entry (`symbol`, `decimals`, `maxPerTx`, `maxPerDay`, `requireApprovalOver`); the only extra key is `version`, your own label for the policy. `approverPublicKey` and `gatePublicKey` take the public key `keygen` prints, or `null`. Every decision records the `policyVersion` it was made under. See [`examples/policy.json`](../examples/policy.json).
 
 | path | env var | default |
 | --- | --- | --- |
@@ -119,7 +119,7 @@ Optional. The gate's `allow` for a token payment can be turned into a Groth16 pr
 
 The flow: `propose` (the gate allows) → the owner registers the commitment for the receipt's nonce, `0x` + `actionHash` → `zk prove` → any facilitator calls USDC `transferWithAuthorization(account, to, value, 0, validBefore, nonce, envelope)`.
 
-The proof binds `to`, `value`, `paramsCommit`, `account`, `chainId`; it hides `cap` and `salt`. `zk prove` refuses a blocked receipt, a held receipt without an approval, a receipt in another token, and any value above the cap (exit 4). The `proved` receipt event carries `account`, `chainId`, `nonce`, `paramsCommit` and the sha256 of the envelope, so the audit trail names the proof that left the gate.
+The proof binds `to`, `value`, `paramsCommit`, `account`, `chainId`; it hides `cap` and `salt`. `zk prove` refuses a blocked receipt, a held receipt without an approval, a payment that no longer fits the daily cap, a receipt in another token, and any value above the cap (exit 4). The `proved` receipt event carries `account`, `chainId`, `nonce`, `paramsCommit` and the sha256 of the envelope, so the audit trail names the proof that left the gate.
 
 The envelope file holds `envelope` (the signature bytes), the `proof` (Solidity-ordered `a`, `b`, `c`), the `authorization` fields, `publicSignals`, and a `settle` block with the exact `transferWithAuthorization` arguments.
 

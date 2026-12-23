@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+
+The gate now stops on input it does not understand, instead of carrying on under rules you did not mean. Check your policy file and scripts when you upgrade: a misspelled rule or option that used to be ignored is now an error.
+
+- A payment released as a zero-knowledge proof counts toward the daily cap, like an executed one. Before, proofs left the daily total unchanged. `zk prove` checks the cap again right before it hands out the proof.
+- A policy rule the gate does not know, such as `recipientDenyList` for `recipientDenylist`, is refused, with the closest name suggested. Before, the rule was ignored and the default applied.
+- Commands refuse an unknown option, an option without its value, an option given twice and extra words. Before, `--token` without an address turned a token payment into one in the native coin.
+- Token amounts and token caps refuse native-coin units. Write them in the token's own decimals, such as `"250.0"`.
+- If `PI_CRYPTO_GATE_SIGNING_KEY` names a missing or damaged key, the command stops before it records anything or uses up an approval. Before, a missing key meant unsigned receipts.
+- `approverPublicKey` and `gatePublicKey` are checked when the policy loads. Before, a blank `gatePublicKey` turned the signature check off.
+- A chain ID must be a positive whole number, also when the policy has no chain allowlist.
+- The lock left behind by an interrupted command says which process on which machine wrote it, and when.
+- Renewing an approval replaces the old one only once the new one is completely written, so a full disk cannot damage it.
+
 ## 0.4.2
 
 - Require a configured approver key and a signed grant for every held payment; unsigned grants are refused.

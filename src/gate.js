@@ -1,7 +1,7 @@
 // The gate: given a proposed action + policy + what has already been spent
 // today, decide allow / needs_approval / block. Pure and deterministic.
 import { randomUUID } from "node:crypto";
-import { isAddress } from "./money.js";
+import { isAddress, isChainId } from "./money.js";
 import { normalizePolicy } from "./policy.js";
 import { NATIVE, resolveAsset, parseAssetAmount, formatAsset } from "./assets.js";
 import { ACTION_CLASSES, classifyAction, counterpartyOf, isUnlimitedAllowance } from "./actions.js";
@@ -81,7 +81,9 @@ export function evaluate(proposal, policy, spentToday = 0n) {
   }
   if (!isAddress(proposal.to)) block("invalid-recipient", `not an address: ${proposal.to}`);
   if (!amountOk) block("invalid-amount", `not a valid amount for ${actionClass}: ${proposal.amount}`);
-  if (!Number.isInteger(proposal.chainId)) block("invalid-chain", `chainId not an integer: ${proposal.chainId}`);
+  if (!isChainId(proposal.chainId)) {
+    block("invalid-chain", `chainId not a positive safe integer: ${proposal.chainId}`);
+  }
   if ((actionClass === "allowance" || (proposal.spender !== undefined && proposal.spender !== null)) && !isAddress(proposal.spender)) {
     block("invalid-spender", `not an address: ${proposal.spender}`);
   }

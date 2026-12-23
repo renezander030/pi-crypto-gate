@@ -28,6 +28,17 @@ export function publicKeyOf(privateKeyB64) {
   return createPublicKey(key).export({ type: "spki", format: "der" }).toString("base64");
 }
 
+/** True when `value` is a base64 spki Ed25519 public key, as `keygen` prints it. */
+export function isPublicKey(value) {
+  if (typeof value !== "string" || !value) return false;
+  try {
+    const key = createPublicKey({ key: Buffer.from(value, "base64"), format: "der", type: "spki" });
+    return key.asymmetricKeyType === "ed25519";
+  } catch {
+    return false;
+  }
+}
+
 /** Sign a UTF-8 message. Returns base64. */
 export function signMessage(message, privateKeyB64) {
   const key = createPrivateKey({ key: Buffer.from(privateKeyB64, "base64"), format: "der", type: "pkcs8" });
@@ -57,6 +68,23 @@ export function writeKeyFile(path, privateKeyB64) {
 export function readKeyFile(path) {
   if (!path || !existsSync(path)) return null;
   return readFileSync(path, "utf8").trim();
+}
+
+/**
+ * The key that signs receipt lines, from PI_CRYPTO_GATE_SIGNING_KEY. Null when
+ * the variable is unset or blank. A path that names no usable key is an error:
+ * carrying on would write unsigned receipts nobody asked for.
+ */
+export function gateSigningKey(path = process.env.PI_CRYPTO_GATE_SIGNING_KEY) {
+  if (!path) return null;
+  const key = readKeyFile(path);
+  if (key === null) throw new Error(`refused: PI_CRYPTO_GATE_SIGNING_KEY names ${path}, which does not exist; create it with: pi-crypto-gate keygen --gate`);
+  let usable = false;
+  try {
+    usable = createPrivateKey({ key: Buffer.from(key, "base64"), format: "der", type: "pkcs8" }).asymmetricKeyType === "ed25519";
+  } catch {}
+  if (!usable) throw new Error(`refused: PI_CRYPTO_GATE_SIGNING_KEY names ${path}, which is not an Ed25519 private key`);
+  return key;
 }
 
 /** True when a key file is readable by group or other. */

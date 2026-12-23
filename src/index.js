@@ -27,6 +27,8 @@ export {
 export {
   generateKeypair,
   publicKeyOf,
+  isPublicKey,
+  gateSigningKey,
   signMessage,
   verifyMessage,
   writeKeyFile,
@@ -37,4 +39,4 @@ export { NATIVE, assetKeyOf, resolveAsset, parseAssetAmount, formatAsset } from 
 export { ACTION_CLASSES, classifyAction, counterpartyOf, isUnlimitedAllowance } from "./actions.js";
 export { canonicalJson, sha256, hashOf } from "./canonical.js";
 export { buildTx, dryRunExecute, realExecute } from "./executor.js";
-export { isAddress, parseAmount, parseUnits, formatUnits, formatEth } from "./money.js";
+export { isAddress, parseAmount, parseTokenAmount, parseUnits, formatUnits, formatEth } from "./money.js";

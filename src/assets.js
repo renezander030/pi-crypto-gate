@@ -1,7 +1,7 @@
 // Asset resolution. Every cap belongs to exactly one asset: caps configured in
 // native units never apply to a token, and a token's base units are only
 // meaningful alongside its `decimals`.
-import { parseAmount, formatUnits } from "./money.js";
+import { parseAmount, parseTokenAmount, formatUnits } from "./money.js";
 import { UNLIMITED_THRESHOLD } from "./actions.js";
 
 export const NATIVE = "native";
@@ -46,6 +46,7 @@ export function resolveAsset(proposal, policy) {
 
 /** Parse a proposal amount in the asset's own base units. */
 export function parseAssetAmount(input, asset) {
+  if (asset.key !== undefined && asset.key !== NATIVE) return parseTokenAmount(input, asset.decimals ?? 18);
   return parseAmount(input, asset.decimals ?? 18);
 }
 
