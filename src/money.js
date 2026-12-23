@@ -7,6 +7,11 @@ export function isAddress(s) {
   return typeof s === "string" && ADDRESS_RE.test(s);
 }
 
+/** True for a chain ID a payment can name: a positive integer JavaScript holds exactly. */
+export function isChainId(id) {
+  return Number.isSafeInteger(id) && id > 0;
+}
+
 /**
  * Parse a human amount into an integer number of base units (wei), using BigInt
  * so no precision is lost. Accepts:
@@ -48,6 +53,17 @@ export function parseAmount(input, decimals = 18) {
   // stored in receipts round-tripping exactly.
   if (s.includes(".")) return parseUnits(s, decimals);
   return BigInt(s);
+}
+
+/**
+ * Parse a token amount in that token's `decimals`. The eth, gwei and wei units
+ * belong to the native coin; on a token they would set a wildly wrong amount.
+ */
+export function parseTokenAmount(input, decimals) {
+  if (typeof input === "string" && /(wei|eth|ether)\s*$/i.test(input.replaceAll("_", ""))) {
+    throw new Error(`"${input}" uses a native-coin unit; write a token amount in the token's own decimals, like "250.0"`);
+  }
+  return parseAmount(input, decimals);
 }
 
 /** "1.5", 18 -> 1500000000000000000n. Rejects more fractional digits than `decimals`. */

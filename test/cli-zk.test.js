@@ -175,3 +175,23 @@ test("zk prove turns an allowed receipt into an envelope that zk verify accepts"
   assert.equal(bad.code, 4);
   assert.match(bad.stdout, /does not verify/);
 });
+
+test("zk prove counts toward the daily cap, so proofs cannot outrun it", { skip: needsArtifacts }, () => {
+  const ws = workspace();
+  const policy = JSON.parse(readFileSync(ws.policy, "utf8"));
+  policy.tokens[USDC].maxPerDay = "300.0";
+  writeFileSync(ws.policy, JSON.stringify(policy));
+  run(["zk", "init", "--token", USDC], ws);
+  // Both are allowed while nothing has been spent; only one fits in the day.
+  assert.equal(propose(ws, "200.0").code, 0);
+  const first = lastId(ws.log);
+  assert.equal(propose(ws, "200.0").code, 0);
+  const second = lastId(ws.log);
+  const prove = (id) => run(["zk", "prove", id, "--account", ACCOUNT, "--policy", ws.policy], ws);
+  assert.equal(prove(first).code, 0);
+  const refused = prove(second);
+  assert.equal(refused.code, 4);
+  assert.match(refused.stderr, /daily-cap-exceeded/);
+  assert.equal(propose(ws, "200.0").code, 3);
+  assert.equal(readReceipts(ws.log).filter((r) => r.event === "proved").length, 1);
+});

@@ -1,9 +1,37 @@
 // Policy: the rules the gate enforces before any payment can go onchain.
 // Data only — it knows nothing about signing or execution.
 import { readFileSync } from "node:fs";
-import { parseAmount, isAddress } from "./money.js";
+import { parseAmount, parseTokenAmount, isAddress, isChainId } from "./money.js";
 import { ACTION_CLASSES } from "./actions.js";
 import { hashOf } from "./canonical.js";
+import { isPublicKey } from "./signing.js";
+
+const TOKEN_RULES = ["symbol", "decimals", "maxPerTx", "maxPerDay", "requireApprovalOver"];
+
+/** Edits needed to turn one name into the other, ignoring case. */
+function distance(a, b) {
+  const s = a.toLowerCase();
+  const t = b.toLowerCase();
+  let row = Array.from({ length: t.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= s.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= t.length; j++) {
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (s[i - 1] === t[j - 1] ? 0 : 1));
+    }
+    row = next;
+  }
+  return row[t.length];
+}
+
+/** A rule nobody reads is a rule nobody enforces, so a misspelled name is an error. */
+function refuseUnknownRules(input, known, where) {
+  for (const key of Object.keys(input)) {
+    if (known.includes(key)) continue;
+    const [closest] = known.map((name) => [distance(key, name), name]).sort((x, y) => x[0] - y[0]);
+    const hint = closest[0] <= 2 ? `; did you mean ${closest[1]}?` : "";
+    throw new TypeError(`${where}${key}: unknown rule${hint}`);
+  }
+}
 
 /** Raw defaults, before normalization. Tuned for Base (8453) + Base Sepolia (84532). */
 function baseDefaults() {
@@ -47,6 +75,7 @@ export function defaultPolicy() {
 export function normalizePolicy(input = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("policy.expected an object");
   const d = baseDefaults();
+  refuseUnknownRules(input, [...Object.keys(d), "version"], "policy.");
   const src = { ...d, ...input };
   const amt = (v, fallback) => parseAmount(v === undefined || v === null ? fallback : v);
 
@@ -59,6 +88,12 @@ export function normalizePolicy(input = {}) {
     if (!src[field].every(isAddress)) throw new TypeError(`policy.${field}: expected addresses`);
   }
 
+  for (const field of ["approverPublicKey", "gatePublicKey"]) {
+    if (src[field] !== null && src[field] !== undefined && !isPublicKey(src[field])) {
+      throw new TypeError(`policy.${field}: expected an Ed25519 public key as printed by keygen, or null`);
+    }
+  }
+
   const tokens = {};
   for (const [addr, raw] of Object.entries(src.tokens ?? {})) {
     if (!isAddress(addr)) throw new TypeError(`policy.tokens: invalid token address "${addr}"`);
@@ -66,6 +101,7 @@ export function normalizePolicy(input = {}) {
     if (raw === null || typeof raw !== "object") {
       throw new Error(`policy.tokens["${addr}"]: expected an object`);
     }
+    refuseUnknownRules(raw, TOKEN_RULES, `policy.tokens["${addr}"].`);
     const { decimals } = raw;
     if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) {
       throw new Error(`policy.tokens["${addr}"]: decimals must be an integer 0-36`);
@@ -75,15 +111,22 @@ export function normalizePolicy(input = {}) {
         throw new Error(`policy.tokens["${addr}"]: ${required} is required`);
       }
     }
+    const cap = (field) => {
+      try {
+        return parseTokenAmount(raw[field], decimals);
+      } catch (error) {
+        throw new Error(`policy.tokens["${addr}"].${field}: ${error.message}`);
+      }
+    };
     tokens[key] = {
       symbol: raw.symbol ?? null,
       decimals,
-      maxPerTx: parseAmount(raw.maxPerTx, decimals),
-      maxPerDay: parseAmount(raw.maxPerDay, decimals),
+      maxPerTx: cap("maxPerTx"),
+      maxPerDay: cap("maxPerDay"),
       requireApprovalOver:
         raw.requireApprovalOver === undefined || raw.requireApprovalOver === null
           ? 0n
-          : parseAmount(raw.requireApprovalOver, decimals),
+          : cap("requireApprovalOver"),
     };
   }
 
@@ -109,7 +152,7 @@ export function normalizePolicy(input = {}) {
     gatePublicKey: src.gatePublicKey ?? null,
   };
 
-  if (!normalized.chainAllowlist.every((id) => Number.isSafeInteger(id) && id > 0)) {
+  if (!normalized.chainAllowlist.every(isChainId)) {
     throw new TypeError("policy.chainAllowlist: expected positive safe integer chain IDs");
   }
   if (!Number.isSafeInteger(normalized.approvalTtlSeconds) || normalized.approvalTtlSeconds <= 0 ||

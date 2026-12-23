@@ -28,11 +28,14 @@ import {
 import {
   generateKeypair,
   publicKeyOf,
+  isPublicKey,
   writeKeyFile,
   readKeyFile,
   isKeyFileExposed,
+  gateSigningKey,
 } from "../src/signing.js";
 import { dryRunExecute } from "../src/executor.js";
+import { COMMAND_OPTIONS, UsageError, parseOptions } from "../src/options.js";
 import { checkedReceipts, checkReceipt, claimReceiptApproval } from "../src/authorization.js";
 
 class CliExit extends Error {
@@ -43,36 +46,17 @@ function exit(code) { throw new CliExit(code); }
 const GLYPH = { allow: "✅", needs_approval: "⏸", block: "⛔" };
 const EXIT = { allow: 0, needs_approval: 0, block: 3, refused: 4, usage: 2 };
 
-function parseArgs(argv) {
-  const args = { _: [] };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a.startsWith("--")) {
-      const eq = a.indexOf("=");
-      if (eq !== -1) {
-        args[a.slice(2, eq)] = a.slice(eq + 1);
-      } else {
-        const key = a.slice(2);
-        const next = argv[i + 1];
-        if (next === undefined || next.startsWith("--")) args[key] = true;
-        else {
-          args[key] = next;
-          i++;
-        }
-      }
-    } else args._.push(a);
-  }
-  return args;
+/** Options of `zk <sub>` and `fhe <sub>`; an unknown sub-command falls through to its usage text. */
+function parseSub(cmd, [sub, ...rest]) {
+  const command = `${cmd} ${sub}`;
+  if (!Object.hasOwn(COMMAND_OPTIONS, command)) return { _: [] };
+  const args = parseOptions(command, rest);
+  return { ...args, _: [sub, ...args._] };
 }
 
 function resolvePolicy(args) {
   if (args.policy) return loadPolicy(args.policy);
   return normalizePolicy({});
-}
-
-/** Key that signs receipt lines. Absent => receipts are written unsigned. */
-function gateKey() {
-  return readKeyFile(process.env.PI_CRYPTO_GATE_SIGNING_KEY);
 }
 
 /** Approval and execution consume only an intact, authenticated audit trail. */
@@ -107,6 +91,7 @@ function cmdPropose(args) {
   }
   const logPath = args.log || defaultLogPath();
   const policy = resolvePolicy(args);
+  const gateKey = gateSigningKey();
   const records = checkedReceipts(readReceipts(logPath), policy);
   // The nonce makes two otherwise identical proposals distinct actions, so an
   // approval for one can never authorise the other.
@@ -115,14 +100,14 @@ function cmdPropose(args) {
     to,
     amount,
     chainId,
-    token: args.token === true ? undefined : args.token,
-    action: args.action === true ? undefined : args.action,
-    spender: args.spender === true ? undefined : args.spender,
-    memo: args.memo === true ? undefined : args.memo,
+    token: args.token,
+    action: args.action,
+    spender: args.spender,
+    memo: args.memo,
     nonce,
   };
   const result = evaluate(proposal, policy, spentToday(records));
-  const receipt = appendReceipt(result, { logPath, privateKey: gateKey() });
+  const receipt = appendReceipt(result, { logPath, privateKey: gateKey });
   printDecision(result, { json: args.json });
   if (!args.json) {
     console.log(`   receipt: ${receipt.id}`);
@@ -142,6 +127,7 @@ function cmdApprove(args) {
   }
   const logPath = args.log || defaultLogPath();
   const policy = resolvePolicy(args);
+  const gateKey = gateSigningKey();
   const rec = checkReceipt(readReceipts(logPath), id, policy).receipt;
   if (rec.policyVersion !== policy.version) {
     console.error("refused: policy changed since this proposal; propose again under the current policy");
@@ -185,7 +171,7 @@ function cmdApprove(args) {
     decisionId: rec.decisionId,
     policyVersion: rec.policyVersion,
     ttlSeconds: policy.approvalTtlSeconds,
-    approver: args.approver === true || !args.approver ? "human" : args.approver,
+    approver: args.approver ?? "human",
     privateKey,
   });
   appendEvent(id, "approved", {
@@ -193,7 +179,7 @@ function cmdApprove(args) {
     proposal: rec.proposal,
     actionHash: rec.actionHash,
     detail: { approver: grant.approver, expiresAt: grant.expiresAt, signed: Boolean(grant.signature) },
-    privateKey: gateKey(),
+    privateKey: gateKey,
   });
   console.log(`✅  approved ${id}`);
   console.log(`   action:  ${rec.actionHash}`);
@@ -209,6 +195,7 @@ function cmdExecute(args) {
   }
   const logPath = args.log || defaultLogPath();
   const policy = resolvePolicy(args);
+  const gateKey = gateSigningKey();
   const records = readReceipts(logPath);
   const checked = checkReceipt(records, id, policy);
   const proposed = checked.receipt;
@@ -219,7 +206,7 @@ function cmdExecute(args) {
     logPath,
     proposal: proposed.proposal,
     actionHash: proposed.actionHash,
-    privateKey: gateKey(),
+    privateKey: gateKey,
   });
   if (args.json) console.log(JSON.stringify(run, null, 2));
   else console.log(`✅  executed (${run.mode}, no funds moved): ${run.preview}`);
@@ -248,7 +235,11 @@ function cmdVerify(args) {
   const logPath = args.log || defaultLogPath();
   const records = readReceipts(logPath);
   const policy = resolvePolicy(args);
-  const publicKey = args.pubkey && args.pubkey !== true ? args.pubkey : policy.gatePublicKey ?? null;
+  const publicKey = args.pubkey ?? policy.gatePublicKey ?? null;
+  if (publicKey && !isPublicKey(publicKey)) {
+    console.error("--pubkey: expected an Ed25519 public key as printed by keygen --gate");
+    exit(EXIT.usage);
+  }
   const result = verifyLog(records, { publicKey });
   if (args.json) {
     console.log(JSON.stringify(result, null, 2));
@@ -274,7 +265,7 @@ function cmdKeygen(args) {
   const wantApprover = Boolean(args.approver) || !wantGate;
   const { privateKey, publicKey } = generateKeypair();
   const path =
-    args.out && args.out !== true
+    args.out
       ? args.out
       : wantGate
         ? process.env.PI_CRYPTO_GATE_SIGNING_KEY || join(approvalDir(), "gate.key")
@@ -465,7 +456,8 @@ function cmdFhe(args) {
 
 function main() {
   const [cmd, ...rest] = process.argv.slice(2);
-  const args = parseArgs(rest);
+  const args = cmd === "zk" || cmd === "fhe" ? parseSub(cmd, rest)
+    : Object.hasOwn(COMMAND_OPTIONS, cmd ?? "") ? parseOptions(cmd, rest) : null;
   switch (cmd) {
     case "propose": return withReceiptLogLock(args.log || defaultLogPath(), () => cmdPropose(args));
     case "approve": return withReceiptLogLock(args.log || defaultLogPath(), () => cmdApprove(args));
@@ -490,5 +482,6 @@ try {
   main();
 } catch (error) {
   if (error instanceof CliExit) process.exitCode = error.code;
+  else if (error instanceof UsageError) { console.error(error.message); process.exitCode = EXIT.usage; }
   else { console.error(error.message); process.exitCode = EXIT.refused; }
 }

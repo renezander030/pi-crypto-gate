@@ -38,8 +38,8 @@ function cli(args, dir) {
     PI_CRYPTO_GATE_RECEIPT_LOG: join(dir, "receipts.jsonl"), PI_CRYPTO_GATE_APPROVAL_DIR: join(dir, "approvals"),
     PI_CRYPTO_GATE_APPROVER_KEY: join(dir, "approvals", "approver.key"), PI_CRYPTO_GATE_SIGNING_KEY: "" } });
 }
-function propose(dir, extra = []) {
-  assert.equal(cli(["propose", "--to", TO, "--amount", "1", "--chain", "8453", ...extra], dir).status, 0);
+function propose(dir, extra = [], amount = "1") {
+  assert.equal(cli(["propose", "--to", TO, "--amount", amount, "--chain", "8453", ...extra], dir).status, 0);
   return readReceipts(join(dir, "receipts.jsonl")).at(-1);
 }
 
@@ -204,7 +204,7 @@ test("release-08: concurrent CLI executions record exactly one dry run", async (
 
 test("release-09: a changed CLI policy refuses the old grant without consuming it", () => {
   const dir = fresh();
-  const receipt = propose(dir, ["--amount", "0.04eth"]);
+  const receipt = propose(dir, [], "0.04eth");
   assert.equal(cli(["approve", receipt.id], dir).status, 0);
   const policy = join(dir, "policy.json");
   writeFileSync(policy, JSON.stringify({ maxPerDayWei: "0.19eth" }));
