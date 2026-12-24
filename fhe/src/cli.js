@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 import { loadPolicy, normalizePolicy } from "../../src/policy.js";
-import { readReceipts, appendEvent, defaultLogPath } from "../../src/receipts.js";
+import { readReceipts, appendEvent, defaultLogPath, withReceiptLogLock } from "../../src/receipts.js";
 import { gateSigningKey, readKeyFile, signMessage, verifyMessage } from "../../src/signing.js";
 import { approverKeyPath, isInside } from "../../src/grants.js";
 import { actionHashOf } from "../../src/gate.js";
@@ -239,23 +239,33 @@ async function cmdApply(args) {
   }
   if (opened.id !== verdict.id || opened.actionHash !== verdict.actionHash) fail("refused: the opened decision does not belong to this verdict");
   const logPath = str(args.log) || defaultLogPath();
-  const records = readReceipts(logPath);
-  if (records.some((r) => r.id === verdict.id && r.event === "fhe-opened")) fail(`refused: verdict ${verdict.id} was already applied`);
-  if (!records.some((r) => r.id === verdict.id && r.event === "fhe-sealed")) fail(`refused: no fhe-sealed receipt for ${verdict.id} in ${logPath}`);
-  const bundleDir = str(args.bundle) || defaultBundleDir();
-  const bundle = readBundle(bundleDir);
   const counted = opened.decision !== "block";
-  if (counted) {
-    const day = utcDay();
-    const updates = bundle.ledger.day === day ? bundle.ledger.updates + 1 : 1;
-    writeLedger(bundleDir, { spent: verdict.sealed.spentNext, day, updates });
-  }
-  appendEvent(verdict.id, "fhe-opened", {
-    logPath,
-    proposal: verdict.proposal,
-    actionHash: verdict.actionHash,
-    detail: { decision: opened.decision, reasons: opened.reasons, checks: opened.checks, signed: Boolean(signature), counted },
-    privateKey: gateKey,
+  withReceiptLogLock(logPath, () => {
+    const records = readReceipts(logPath);
+    if (records.some((r) => r.id === verdict.id && r.event === "fhe-opened")) {
+      throw new Error(`refused: verdict ${verdict.id} was already applied`);
+    }
+    if (!records.some((r) => r.id === verdict.id && r.event === "fhe-sealed")) {
+      throw new Error(`refused: no fhe-sealed receipt for ${verdict.id} in ${logPath}`);
+    }
+    const bundleDir = str(args.bundle) || defaultBundleDir();
+    const bundle = readBundle(bundleDir);
+    if (counted) {
+      const day = utcDay();
+      const currentUpdates = bundle.ledger.day === day ? bundle.ledger.updates : 0;
+      if (verdict.ledger?.day !== day || verdict.ledger?.updates !== currentUpdates) {
+        throw new Error("refused: stale sealed verdict; run fhe evaluate and fhe open again before applying");
+      }
+      const updates = currentUpdates + 1;
+      writeLedger(bundleDir, { spent: verdict.sealed.spentNext, day, updates });
+    }
+    appendEvent(verdict.id, "fhe-opened", {
+      logPath,
+      proposal: verdict.proposal,
+      actionHash: verdict.actionHash,
+      detail: { decision: opened.decision, reasons: opened.reasons, checks: opened.checks, signed: Boolean(signature), counted },
+      privateKey: gateKey,
+    });
   });
   if (args.json) {
     console.log(JSON.stringify({ id: verdict.id, decision: opened.decision, reasons: opened.reasons, counted, signed: Boolean(signature) }, null, 2));

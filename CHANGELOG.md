@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Sealed payments applied at the same time no longer lose a payment from the daily total; stale verdicts are refused until evaluated and opened again.
+
 ## 0.5.0
 
 The gate now stops on input it does not understand, instead of carrying on under rules you did not mean. Check your policy file and scripts when you upgrade: a misspelled rule or option that used to be ignored is now an error.
