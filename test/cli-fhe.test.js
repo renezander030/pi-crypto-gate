@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,7 +47,7 @@ function world({ approverPublicKey = null } = {}) {
   };
 }
 
-function run(args, w, { cwd = w.agent } = {}) {
+function environment(w) {
   const env = {
     ...process.env,
     PI_CRYPTO_GATE_RECEIPT_LOG: w.log,
@@ -57,12 +57,25 @@ function run(args, w, { cwd = w.agent } = {}) {
     PI_CRYPTO_GATE_APPROVER_KEY: join(w.store, "approver.key"),
   };
   delete env.PI_CRYPTO_GATE_SIGNING_KEY;
+  return env;
+}
+
+function run(args, w, { cwd = w.agent } = {}) {
+  const env = environment(w);
   try {
     const stdout = execFileSync("node", [CLI, ...args], { encoding: "utf8", env, cwd, stdio: ["ignore", "pipe", "pipe"] });
     return { code: 0, stdout, stderr: "" };
   } catch (e) {
     return { code: e.status, stdout: e.stdout?.toString() ?? "", stderr: e.stderr?.toString() ?? "" };
   }
+}
+
+function runConcurrent(args, w) {
+  return new Promise((resolve) => {
+    execFile("node", [CLI, ...args], { encoding: "utf8", env: environment(w), cwd: w.agent }, (error, stdout, stderr) => {
+      resolve({ code: error ? error.code : 0, stdout, stderr });
+    });
+  });
 }
 
 const seal = (w) => run(["fhe", "seal", "--policy", w.policy, "--token", USDC], w);
@@ -156,6 +169,62 @@ test("the daily cap holds across payments while the total stays sealed", { skip 
   assert.equal(JSON.parse(readFileSync(join(w.bundle, "ledger.sealed.json"), "utf8")).updates, 3);
   const ledger = readFileSync(join(w.bundle, "ledger.sealed.json"), "utf8");
   assert.doesNotMatch(ledger, /600000000/);
+});
+
+test("concurrent fhe apply refuses a stale total and counts both payments after re-evaluation", { skip }, async () => {
+  const w = world();
+  assert.equal(seal(w).code, 0);
+  const amounts = ["200.0", "250.0"];
+  const files = amounts.map((amount) => {
+    const evaluated = evaluate(w, amount);
+    assert.equal(evaluated.code, 0, evaluated.stderr);
+    const file = JSON.parse(evaluated.stdout).verdict;
+    const opened = run(["fhe", "open", file, "--json"], w);
+    assert.equal(opened.code, 0, opened.stderr);
+    return file;
+  });
+  const applyArgs = (file) => ["fhe", "apply", file, "--policy", w.agentPolicy, "--json"];
+  const results = await Promise.all(files.map((file) => runConcurrent(applyArgs(file), w)));
+  if (results.every((result) => result.code === 0)) {
+    assert.equal(pay(w, "200.0").decision, "block", "both accepted payments must count toward the daily cap");
+  }
+  assert.equal(results.filter((result) => result.code === 0).length, 1, JSON.stringify(results));
+  const refused = results.findIndex((result) => result.code !== 0);
+  assert.equal(results[refused].code, 4, results[refused].stderr);
+  assert.match(results[refused].stderr, /stale|receipt log busy/);
+  const ledger = () => JSON.parse(readFileSync(join(w.bundle, "ledger.sealed.json"), "utf8"));
+  assert.equal(ledger().updates, 1);
+  assert.equal(readReceipts(w.log).filter((record) => record.event === "fhe-opened").length, 1);
+
+  // Retrying the old verdict must never overwrite the payment that succeeded.
+  const before = ledger();
+  const stale = run(applyArgs(files[refused]), w);
+  assert.equal(stale.code, 4, stale.stderr);
+  assert.match(stale.stderr, /stale.*evaluate.*open/);
+  assert.deepEqual(ledger(), before);
+  assert.equal(existsSync(`${w.log}.lock`), false);
+
+  // A verdict from a previous UTC day is stale even if its update count matches.
+  const evaluated = evaluate(w, amounts[refused]);
+  assert.equal(evaluated.code, 0, evaluated.stderr);
+  const oldFile = JSON.parse(evaluated.stdout).verdict;
+  assert.equal(run(["fhe", "open", oldFile], w).code, 0);
+  const oldVerdict = JSON.parse(readFileSync(oldFile, "utf8"));
+  oldVerdict.ledger.day = "2000-01-01";
+  writeFileSync(oldFile, JSON.stringify(oldVerdict));
+  const oldDay = run(applyArgs(oldFile), w);
+  assert.equal(oldDay.code, 4, oldDay.stderr);
+  assert.match(oldDay.stderr, /stale.*evaluate.*open/);
+  assert.deepEqual(ledger(), before);
+
+  const retried = pay(w, amounts[refused]);
+  assert.equal(retried.applied.code, 0, retried.applied.stderr);
+  assert.equal(ledger().updates, 2);
+  const overCap = pay(w, "200.0");
+  assert.equal(overCap.decision, "block");
+  assert.deepEqual(overCap.opened.reasons, ["daily-cap-exceeded"]);
+  assert.equal(ledger().updates, 2);
+  assert.equal(run(["verify"], w).code, 0);
 });
 
 test("over the cap is blocked without the host ever holding the cap", { skip }, () => {
