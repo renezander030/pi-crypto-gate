@@ -13,6 +13,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { approvalDir } from "../../src/grants.js";
+import { writePrivateFile } from "../../src/private-file.js";
 
 export const BUNDLE_VERSION = 1;
 
@@ -25,6 +26,7 @@ export function defaultBundleDir() {
 }
 
 function writeJson(path, value, mode = 0o644) {
+  if (mode === 0o600) return writePrivateFile(path, JSON.stringify(value, null, 2) + "\n");
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify(value, null, 2) + "\n", { mode });
 }
@@ -71,6 +73,9 @@ export function readBundle(dir = defaultBundleDir()) {
   const params = readFileSync(paramsPath, "utf8").trim();
   const policy = readJson(join(dir, "policy.sealed.json"), "sealed policy");
   const ledger = readJson(join(dir, "ledger.sealed.json"), "sealed ledger");
+  for (const [name, record] of [["policy.sealed.json", policy], ["ledger.sealed.json", ledger]]) {
+    if (record?.version !== BUNDLE_VERSION) throw new Error(`${name}: unsupported bundle version; expected ${BUNDLE_VERSION}`);
+  }
   for (const k of ["cap", "daily", "threshold", "zero"]) {
     if (typeof policy[k] !== "string") throw new Error(`policy.sealed.json: missing sealed ${k}`);
   }
