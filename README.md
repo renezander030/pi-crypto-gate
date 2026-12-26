@@ -33,6 +33,8 @@ Two optional paths cover different parts of the payment flow.
 
 - Sealed bundle policy and ledger files must both use the supported format version. Files from an incompatible version are refused before use.
 
+- An explicit policy `version` must be a nonblank string. Omit it (or use `null`) to derive the version from the rules; custom labels must still change when their rules change.
+
 ## Reviewer demo
 
 ```sh

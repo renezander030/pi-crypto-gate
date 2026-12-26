@@ -74,6 +74,10 @@ export function defaultPolicy() {
  */
 export function normalizePolicy(input = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("policy.expected an object");
+  if (input.version !== undefined && input.version !== null &&
+      (typeof input.version !== "string" || !input.version.trim())) {
+    throw new TypeError("policy.version: expected a nonblank string label");
+  }
   const d = baseDefaults();
   refuseUnknownRules(input, [...Object.keys(d), "version"], "policy.");
   const src = { ...d, ...input };
