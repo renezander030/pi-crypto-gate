@@ -72,3 +72,5 @@ fhe/
 - **A merchant's secret against your secret.** Two parties' private inputs in one check need threshold keys or multi-party computation.
 
 Private parameter, key and verdict files are replaced atomically. On POSIX, replacing an existing file restores owner-only permissions (`0600`); a failed write preserves its previous contents.
+
+Sealed bundle policy and ledger files must both use the supported format version. Files from an incompatible version are refused before use.

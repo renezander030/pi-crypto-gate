@@ -73,6 +73,9 @@ export function readBundle(dir = defaultBundleDir()) {
   const params = readFileSync(paramsPath, "utf8").trim();
   const policy = readJson(join(dir, "policy.sealed.json"), "sealed policy");
   const ledger = readJson(join(dir, "ledger.sealed.json"), "sealed ledger");
+  for (const [name, record] of [["policy.sealed.json", policy], ["ledger.sealed.json", ledger]]) {
+    if (record?.version !== BUNDLE_VERSION) throw new Error(`${name}: unsupported bundle version; expected ${BUNDLE_VERSION}`);
+  }
   for (const k of ["cap", "daily", "threshold", "zero"]) {
     if (typeof policy[k] !== "string") throw new Error(`policy.sealed.json: missing sealed ${k}`);
   }

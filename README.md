@@ -31,6 +31,8 @@ Two optional paths cover different parts of the payment flow.
 
 - A token address may appear only once in `policy.tokens`, including across uppercase and lowercase spellings; duplicate entries are refused instead of replacing earlier caps.
 
+- Sealed bundle policy and ledger files must both use the supported format version. Files from an incompatible version are refused before use.
+
 ## Reviewer demo
 
 ```sh
