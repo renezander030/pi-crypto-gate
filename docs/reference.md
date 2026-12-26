@@ -188,3 +188,5 @@ An explicit policy `version` must be a nonblank string. Omit it (or use `null`) 
 Approval listings ignore unrelated filenames, unreadable grant documents and documents whose action hash does not match their filename.
 
 Malformed receipt logs report their filename and physical line number, including with CRLF line endings and blank lines. Error messages omit the malformed record contents.
+
+`keygen` accepts one role per invocation: `--gate` or `--approver`. Giving both exits with usage code `2` before writing a key.

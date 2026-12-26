@@ -22,6 +22,8 @@ This version refuses invalid accounting inputs and ambiguous configuration. Chec
 
 - Malformed receipt logs report their filename and physical line number, including with CRLF line endings and blank lines. Error messages omit the malformed record contents.
 
+- `keygen` accepts one role per invocation: `--gate` or `--approver`. Giving both exits with usage code `2` before writing a key.
+
 ## 0.5.0
 
 The gate now stops on input it does not understand, instead of carrying on under rules you did not mean. Check your policy file and scripts when you upgrade: a misspelled rule or option that used to be ignored is now an error.

@@ -261,6 +261,7 @@ function cmdVerify(args) {
 }
 
 function cmdKeygen(args) {
+  if (args.gate && args.approver) throw new UsageError("keygen: choose --gate or --approver, one role per key");
   const wantGate = Boolean(args.gate);
   const wantApprover = Boolean(args.approver) || !wantGate;
   const { privateKey, publicKey } = generateKeypair();

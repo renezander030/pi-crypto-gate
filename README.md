@@ -39,6 +39,8 @@ Two optional paths cover different parts of the payment flow.
 
 - Malformed receipt logs report their filename and physical line number, including with CRLF line endings and blank lines. Error messages omit the malformed record contents.
 
+- `keygen` accepts one role per invocation: `--gate` or `--approver`. Giving both exits with usage code `2` before writing a key.
+
 ## Reviewer demo
 
 ```sh
