@@ -91,8 +91,8 @@ function cmdPropose(args) {
   }
   const logPath = args.log || defaultLogPath();
   const policy = resolvePolicy(args);
-  const gateKey = gateSigningKey(process.env.PI_CRYPTO_GATE_SIGNING_KEY, policy.gatePublicKey);
   const records = checkedReceipts(readReceipts(logPath), policy);
+  const gateKey = gateSigningKey(process.env.PI_CRYPTO_GATE_SIGNING_KEY, policy.gatePublicKey);
   // The nonce makes two otherwise identical proposals distinct actions, so an
   // approval for one can never authorise the other.
   const nonce = `${Date.now()}-${records.length}`;
@@ -127,8 +127,8 @@ function cmdApprove(args) {
   }
   const logPath = args.log || defaultLogPath();
   const policy = resolvePolicy(args);
-  const gateKey = gateSigningKey(process.env.PI_CRYPTO_GATE_SIGNING_KEY, policy.gatePublicKey);
   const rec = checkReceipt(readReceipts(logPath), id, policy).receipt;
+  const gateKey = gateSigningKey(process.env.PI_CRYPTO_GATE_SIGNING_KEY, policy.gatePublicKey);
   if (rec.policyVersion !== policy.version) {
     console.error("refused: policy changed since this proposal; propose again under the current policy");
     exit(EXIT.refused);
@@ -195,9 +195,9 @@ function cmdExecute(args) {
   }
   const logPath = args.log || defaultLogPath();
   const policy = resolvePolicy(args);
-  const gateKey = gateSigningKey(process.env.PI_CRYPTO_GATE_SIGNING_KEY, policy.gatePublicKey);
   const records = readReceipts(logPath);
   const checked = checkReceipt(records, id, policy);
+  const gateKey = gateSigningKey(process.env.PI_CRYPTO_GATE_SIGNING_KEY, policy.gatePublicKey);
   const proposed = checked.receipt;
   claimReceiptApproval(checked, policy);
 
