@@ -10,6 +10,8 @@ This version refuses invalid accounting inputs and ambiguous configuration. Chec
 
 - Private parameter, key and verdict files are replaced atomically. On POSIX, replacing an existing file restores owner-only permissions (`0600`); a failed write preserves its previous contents.
 
+- Library-supplied spend totals must be nonnegative exact base-unit integers, whether supplied directly, in a per-asset object, or in a `Map`.
+
 ## 0.5.0
 
 The gate now stops on input it does not understand, instead of carrying on under rules you did not mean. Check your policy file and scripts when you upgrade: a misspelled rule or option that used to be ignored is now an error.

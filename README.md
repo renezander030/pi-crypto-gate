@@ -27,6 +27,8 @@ Two optional paths cover different parts of the payment flow.
 
 - Private parameter, key and verdict files are replaced atomically. On POSIX, replacing an existing file restores owner-only permissions (`0600`); a failed write preserves its previous contents.
 
+- Library-supplied spend totals must be nonnegative exact base-unit integers, whether supplied directly, in a per-asset object, or in a `Map`.
+
 ## Reviewer demo
 
 ```sh
