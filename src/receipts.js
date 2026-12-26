@@ -47,10 +47,22 @@ export function withReceiptLogLock(logPath, operation) {
 /** Read every receipt line. Returns [] if the log does not exist yet. */
 export function readReceipts(logPath = defaultLogPath()) {
   if (!existsSync(logPath)) return [];
-  return readFileSync(logPath, "utf8")
-    .split("\n")
-    .filter((l) => l.trim())
-    .map((l) => JSON.parse(l));
+  const records = [];
+  const lines = readFileSync(logPath, "utf8").split("\n");
+  for (let index = 0; index < lines.length; index++) {
+    if (!lines[index].trim()) continue;
+    let record;
+    try {
+      record = JSON.parse(lines[index]);
+    } catch {
+      throw new SyntaxError(`receipt log ${logPath}: invalid JSON at line ${index + 1}`);
+    }
+    if (!record || typeof record !== "object" || Array.isArray(record)) {
+      throw new TypeError(`receipt log ${logPath}: expected a receipt object at line ${index + 1}`);
+    }
+    records.push(record);
+  }
+  return records;
 }
 
 /** Chain-link, hash, sign and append one record. */

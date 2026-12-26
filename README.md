@@ -21,6 +21,26 @@ Two optional paths cover different parts of the payment flow.
 - **Host isolation.** A directory outside the working directory is not a security boundary against a process with the same OS user's permissions. The policy, receipt signing key, receipt log and consumed-grant markers must be controlled by a separate trusted service/user for enforcement. Writable markers permit replay after deletion; writable unsigned logs permit forged spend history. This CLI does not establish that isolation. Daily-cap checks assume serialized execution: the CLI serializes its own writers per log, while other processes need a trusted atomic budget reservation. Splitting payments below the approval threshold can avoid individual approvals up to the daily cap.
 - **Proof and sealed policy.** The proof covers the per-transaction cap. Daily budget, recipient rules, and approval thresholds remain offchain. The bundled proving key is for development. The sealed policy protects the confidentiality of configured limits and requires a trusted key box and evaluation flow. The two demos exercise separate flows.
 
+## Input and file safety
+
+- When `gatePublicKey` is set, commands that accept a policy require `PI_CRYPTO_GATE_SIGNING_KEY` to name its matching private key before writing receipts or claiming approvals.
+
+- Private parameter, key and verdict files are replaced atomically. On POSIX, replacing an existing file restores owner-only permissions (`0600`); a failed write preserves its previous contents.
+
+- Library-supplied spend totals must be nonnegative exact base-unit integers, whether supplied directly, in a per-asset object, or in a `Map`.
+
+- A token address may appear only once in `policy.tokens`, including across uppercase and lowercase spellings; duplicate entries are refused instead of replacing earlier caps.
+
+- Sealed bundle policy and ledger files must both use the supported format version. Files from an incompatible version are refused before use.
+
+- An explicit policy `version` must be a nonblank string. Omit it (or use `null`) to derive the version from the rules; custom labels must still change when their rules change.
+
+- Approval listings ignore unrelated filenames, unreadable grant documents and documents whose action hash does not match their filename.
+
+- Malformed receipt logs report their filename and physical line number, including with CRLF line endings and blank lines. Error messages omit the malformed record contents.
+
+- `keygen` accepts one role per invocation: `--gate` or `--approver`. Giving both exits with usage code `2` before writing a key.
+
 ## Reviewer demo
 
 ```sh

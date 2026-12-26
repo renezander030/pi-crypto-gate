@@ -20,10 +20,24 @@ function resolveSpent(spentToday, assetKey) {
   if (spentToday === null || spentToday === undefined) return 0n;
   const t = typeof spentToday;
   if (t === "bigint" || t === "number" || t === "string") {
-    return assetKey === NATIVE ? BigInt(spentToday) : 0n;
+    return assetKey === NATIVE ? spendTotal(spentToday) : 0n;
   }
-  if (spentToday instanceof Map) return BigInt(spentToday.get(assetKey) ?? 0n);
-  return BigInt(spentToday[assetKey] ?? 0n);
+  if (spentToday instanceof Map) return spendTotal(spentToday.get(assetKey) ?? 0n);
+  if (t !== "object" || Array.isArray(spentToday)) throw new TypeError("spentToday: expected an exact total or per-asset map");
+  return spendTotal(spentToday[assetKey] ?? 0n);
+}
+
+/** Refuse an invalid accounting input instead of reducing a daily total. */
+function spendTotal(value) {
+  const type = typeof value;
+  if (!(["bigint", "number", "string"].includes(type)) ||
+      (type === "number" && !Number.isSafeInteger(value)) ||
+      (type === "string" && !/^\d+$/.test(value))) {
+    throw new TypeError("spentToday: expected a nonnegative exact base-unit integer");
+  }
+  const total = BigInt(value);
+  if (total < 0n) throw new TypeError("spentToday: expected a nonnegative exact base-unit integer");
+  return total;
 }
 
 /**

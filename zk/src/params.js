@@ -1,8 +1,9 @@
 // The private half of a policy: the salt that blinds the cap commitment, and
 // the token the cap belongs to. Whoever holds the salt can read the cap;
 // nobody can raise it. The file is written owner-only, like the keys.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { writePrivateFile } from "../../src/private-file.js";
+import { join } from "node:path";
 import { POLICY_VERSION, randomSalt, FIELD } from "./commit.js";
 import { isHexAddress } from "./abi.js";
 
@@ -21,8 +22,7 @@ export function createParams({ token, path = defaultParamsPath(), force = false,
     salt: BigInt(salt).toString(),
     createdAt: new Date().toISOString(),
   };
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, JSON.stringify(params, null, 2) + "\n", { mode: 0o600 });
+  writePrivateFile(path, JSON.stringify(params, null, 2) + "\n");
   return params;
 }
 

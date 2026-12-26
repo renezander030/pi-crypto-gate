@@ -10,8 +10,8 @@ import {
   createPrivateKey,
   createPublicKey,
 } from "node:crypto";
-import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, chmodSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync, existsSync, statSync } from "node:fs";
+import { writePrivateFile } from "./private-file.js";
 
 /** Generate an Ed25519 keypair as base64 DER (pkcs8 private, spki public). */
 export function generateKeypair() {
@@ -58,10 +58,7 @@ export function verifyMessage(message, signatureB64, publicKeyB64) {
 
 /** Write a private key 0600. */
 export function writeKeyFile(path, privateKeyB64) {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, privateKeyB64 + "\n", { mode: 0o600 });
-  chmodSync(path, 0o600);
-  return path;
+  return writePrivateFile(path, privateKeyB64 + "\n");
 }
 
 /** Read a private key file. Returns null when absent. */
@@ -72,11 +69,15 @@ export function readKeyFile(path) {
 
 /**
  * The key that signs receipt lines, from PI_CRYPTO_GATE_SIGNING_KEY. Null when
- * the variable is unset or blank. A path that names no usable key is an error:
- * carrying on would write unsigned receipts nobody asked for.
+ * the variable is unset or blank and no public key requires a signer. A path
+ * that names no usable key, or one that does not match the supplied public
+ * key, is an error before a writer records anything or claims an approval.
  */
-export function gateSigningKey(path = process.env.PI_CRYPTO_GATE_SIGNING_KEY) {
-  if (!path) return null;
+export function gateSigningKey(path = process.env.PI_CRYPTO_GATE_SIGNING_KEY, publicKey = null) {
+  if (!path) {
+    if (publicKey) throw new Error("refused: policy.gatePublicKey requires PI_CRYPTO_GATE_SIGNING_KEY to name its matching private key");
+    return null;
+  }
   const key = readKeyFile(path);
   if (key === null) throw new Error(`refused: PI_CRYPTO_GATE_SIGNING_KEY names ${path}, which does not exist; create it with: pi-crypto-gate keygen --gate`);
   let usable = false;
@@ -84,6 +85,11 @@ export function gateSigningKey(path = process.env.PI_CRYPTO_GATE_SIGNING_KEY) {
     usable = createPrivateKey({ key: Buffer.from(key, "base64"), format: "der", type: "pkcs8" }).asymmetricKeyType === "ed25519";
   } catch {}
   if (!usable) throw new Error(`refused: PI_CRYPTO_GATE_SIGNING_KEY names ${path}, which is not an Ed25519 private key`);
+  if (publicKey) {
+    const expected = createPublicKey({ key: Buffer.from(publicKey, "base64"), format: "der", type: "spki" })
+      .export({ type: "spki", format: "der" }).toString("base64");
+    if (publicKeyOf(key) !== expected) throw new Error("refused: PI_CRYPTO_GATE_SIGNING_KEY does not match policy.gatePublicKey");
+  }
   return key;
 }
 

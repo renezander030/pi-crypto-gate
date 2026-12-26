@@ -74,6 +74,10 @@ export function defaultPolicy() {
  */
 export function normalizePolicy(input = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("policy.expected an object");
+  if (input.version !== undefined && input.version !== null &&
+      (typeof input.version !== "string" || !input.version.trim())) {
+    throw new TypeError("policy.version: expected a nonblank string label");
+  }
   const d = baseDefaults();
   refuseUnknownRules(input, [...Object.keys(d), "version"], "policy.");
   const src = { ...d, ...input };
@@ -98,6 +102,7 @@ export function normalizePolicy(input = {}) {
   for (const [addr, raw] of Object.entries(src.tokens ?? {})) {
     if (!isAddress(addr)) throw new TypeError(`policy.tokens: invalid token address "${addr}"`);
     const key = String(addr).toLowerCase();
+    if (Object.hasOwn(tokens, key)) throw new TypeError(`policy.tokens: duplicate token address "${addr}"`);
     if (raw === null || typeof raw !== "object") {
       throw new Error(`policy.tokens["${addr}"]: expected an object`);
     }

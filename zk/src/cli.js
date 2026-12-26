@@ -118,9 +118,9 @@ async function cmdProve(args) {
   const validFor = Number(str(args["valid-for"]) ?? 3600);
   if (!Number.isInteger(validFor) || validFor <= 0) fail("--valid-for must be a positive integer (seconds)", EXIT.usage);
 
-  const gateKey = gateSigningKey();
   const records = readReceipts(logPath);
   const checked = checkReceipt(records, id, policy);
+  const gateKey = gateSigningKey(process.env.PI_CRYPTO_GATE_SIGNING_KEY, policy.gatePublicKey);
   const rec = checked.receipt;
   const p = rec.proposal;
   if (!p.token || p.token.toLowerCase() !== params.token) {

@@ -96,3 +96,7 @@ Each is a version bump. `VERSION` is folded into the commitment, so a v1 proof c
 - The committed proving key comes from a single-contributor dev ceremony run by `npm run zk:ceremony` on one machine. Tests and Anvil, not value. See `artifacts/README.md`.
 - `CapPolicyVerifier.sol` is generated code under the GPL-3.0 header snarkjs emits; the ERC-8366 sources are CC0-1.0 (account, interface) and MIT (USDC double), untouched in the submodule.
 - The gate's other checks (allow and deny lists, action classes, the daily cap, the human-approval threshold) keep running off chain exactly as before. The proof adds an on-chain cap; it removes nothing.
+
+## Private parameter files
+
+Replacing a parameter file with `zk init --force` publishes a complete replacement atomically. On POSIX, the replacement has owner-only permissions (`0600`) even when the previous file was more broadly readable. A failed write leaves the previous parameters intact.
