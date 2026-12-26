@@ -69,8 +69,9 @@ export function readKeyFile(path) {
 
 /**
  * The key that signs receipt lines, from PI_CRYPTO_GATE_SIGNING_KEY. Null when
- * the variable is unset or blank. A path that names no usable key is an error:
- * carrying on would write unsigned receipts nobody asked for.
+ * the variable is unset or blank and no public key requires a signer. A path
+ * that names no usable key, or one that does not match the supplied public
+ * key, is an error before a writer records anything or claims an approval.
  */
 export function gateSigningKey(path = process.env.PI_CRYPTO_GATE_SIGNING_KEY, publicKey = null) {
   if (!path) {
