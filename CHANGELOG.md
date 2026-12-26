@@ -18,6 +18,8 @@ This version refuses invalid accounting inputs and ambiguous configuration. Chec
 
 - An explicit policy `version` must be a nonblank string. Omit it (or use `null`) to derive the version from the rules; custom labels must still change when their rules change.
 
+- Approval listings ignore unrelated filenames, unreadable grant documents and documents whose action hash does not match their filename.
+
 ## 0.5.0
 
 The gate now stops on input it does not understand, instead of carrying on under rules you did not mean. Check your policy file and scripts when you upgrade: a misspelled rule or option that used to be ignored is now an error.

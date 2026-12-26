@@ -35,6 +35,8 @@ Two optional paths cover different parts of the payment flow.
 
 - An explicit policy `version` must be a nonblank string. Omit it (or use `null`) to derive the version from the rules; custom labels must still change when their rules change.
 
+- Approval listings ignore unrelated filenames, unreadable grant documents and documents whose action hash does not match their filename.
+
 ## Reviewer demo
 
 ```sh

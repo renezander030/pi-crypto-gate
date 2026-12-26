@@ -184,10 +184,12 @@ export function claimGrant({ actionHash, decisionId, policyVersion, approverPubl
 export function listGrants({ dir = approvalDir() } = {}) {
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
-    .filter((f) => f.endsWith(".grant.json"))
+    .filter((f) => /^[a-f0-9]{64}\.grant\.json$/.test(f))
     .map((f) => {
       const actionHash = f.replace(/\.grant\.json$/, "");
-      return { ...readGrant(actionHash, { dir }), consumed: isConsumed(actionHash, { dir }) };
+      const grant = readGrant(actionHash, { dir });
+      if (!grant || grant.actionHash !== actionHash) return null;
+      return { ...grant, consumed: isConsumed(actionHash, { dir }) };
     })
     .filter((g) => g && g.actionHash)
     .sort((a, b) => String(b.issuedAt).localeCompare(String(a.issuedAt)));
