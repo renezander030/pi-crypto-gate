@@ -180,3 +180,5 @@ Native-only policies and the `evaluate(proposal, policy, spentWei)` signature ke
 When `gatePublicKey` is set, commands that accept a policy require `PI_CRYPTO_GATE_SIGNING_KEY` to name its matching private key before writing receipts or claiming approvals.
 
 Library-supplied spend totals must be nonnegative exact base-unit integers, whether supplied directly, in a per-asset object, or in a `Map`.
+
+A token address may appear only once in `policy.tokens`, including across uppercase and lowercase spellings; duplicate entries are refused instead of replacing earlier caps.

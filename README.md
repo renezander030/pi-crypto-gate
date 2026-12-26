@@ -29,6 +29,8 @@ Two optional paths cover different parts of the payment flow.
 
 - Library-supplied spend totals must be nonnegative exact base-unit integers, whether supplied directly, in a per-asset object, or in a `Map`.
 
+- A token address may appear only once in `policy.tokens`, including across uppercase and lowercase spellings; duplicate entries are refused instead of replacing earlier caps.
+
 ## Reviewer demo
 
 ```sh
