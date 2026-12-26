@@ -71,6 +71,8 @@ fhe/
 - **A verdict that opens without your key box.** Only a threshold committee or an on-chain coprocessor (Zama's fhEVM) can do that, and that is a trust assumption this path does not make.
 - **A merchant's secret against your secret.** Two parties' private inputs in one check need threshold keys or multi-party computation.
 
+## File replacement and format versions
+
 Private parameter, key and verdict files are replaced atomically. On POSIX, replacing an existing file restores owner-only permissions (`0600`); a failed write preserves its previous contents.
 
 Sealed bundle policy and ledger files must both use the supported format version. Files from an incompatible version are refused before use.

@@ -177,6 +177,8 @@ Also exported: `actionHashOf`, `normalizePolicy`, `loadPolicy`, `appendReceipt`,
 
 Native-only policies and the `evaluate(proposal, policy, spentWei)` signature keep working. The third argument now also accepts a per-asset map, and `spentTodayWei` still returns the native total.
 
+## Input and storage validation
+
 When `gatePublicKey` is set, commands that accept a policy require `PI_CRYPTO_GATE_SIGNING_KEY` to name its matching private key before writing receipts or claiming approvals.
 
 Library-supplied spend totals must be nonnegative exact base-unit integers, whether supplied directly, in a per-asset object, or in a `Map`.
