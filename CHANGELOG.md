@@ -20,6 +20,8 @@ This version refuses invalid accounting inputs and ambiguous configuration. Chec
 
 - Approval listings ignore unrelated filenames, unreadable grant documents and documents whose action hash does not match their filename.
 
+- Malformed receipt logs report their filename and physical line number, including with CRLF line endings and blank lines. Error messages omit the malformed record contents.
+
 ## 0.5.0
 
 The gate now stops on input it does not understand, instead of carrying on under rules you did not mean. Check your policy file and scripts when you upgrade: a misspelled rule or option that used to be ignored is now an error.

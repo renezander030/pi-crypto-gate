@@ -37,6 +37,8 @@ Two optional paths cover different parts of the payment flow.
 
 - Approval listings ignore unrelated filenames, unreadable grant documents and documents whose action hash does not match their filename.
 
+- Malformed receipt logs report their filename and physical line number, including with CRLF line endings and blank lines. Error messages omit the malformed record contents.
+
 ## Reviewer demo
 
 ```sh

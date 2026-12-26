@@ -186,3 +186,5 @@ A token address may appear only once in `policy.tokens`, including across upperc
 An explicit policy `version` must be a nonblank string. Omit it (or use `null`) to derive the version from the rules; custom labels must still change when their rules change.
 
 Approval listings ignore unrelated filenames, unreadable grant documents and documents whose action hash does not match their filename.
+
+Malformed receipt logs report their filename and physical line number, including with CRLF line endings and blank lines. Error messages omit the malformed record contents.
