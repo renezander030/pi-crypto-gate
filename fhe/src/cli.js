@@ -226,12 +226,12 @@ async function cmdOpen(args) {
 }
 
 async function cmdApply(args) {
-  const gateKey = gateSigningKey();
   const file = args._[1];
   if (!file) fail(USAGE, EXIT.usage);
   const verdict = readVerdict(file);
   if (!verdict.opened) fail(`refused: ${file} has not been opened by the key box yet`);
   const policy = policyOf(args);
+  const gateKey = gateSigningKey(process.env.PI_CRYPTO_GATE_SIGNING_KEY, policy.gatePublicKey);
   const { signature, ...opened } = verdict.opened;
   if (policy.approverPublicKey) {
     if (!signature) fail("refused: the policy requires a signed decision and this one is unsigned");

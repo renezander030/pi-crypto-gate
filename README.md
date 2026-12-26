@@ -21,6 +21,10 @@ Two optional paths cover different parts of the payment flow.
 - **Host isolation.** A directory outside the working directory is not a security boundary against a process with the same OS user's permissions. The policy, receipt signing key, receipt log and consumed-grant markers must be controlled by a separate trusted service/user for enforcement. Writable markers permit replay after deletion; writable unsigned logs permit forged spend history. This CLI does not establish that isolation. Daily-cap checks assume serialized execution: the CLI serializes its own writers per log, while other processes need a trusted atomic budget reservation. Splitting payments below the approval threshold can avoid individual approvals up to the daily cap.
 - **Proof and sealed policy.** The proof covers the per-transaction cap. Daily budget, recipient rules, and approval thresholds remain offchain. The bundled proving key is for development. The sealed policy protects the confidentiality of configured limits and requires a trusted key box and evaluation flow. The two demos exercise separate flows.
 
+## Input and file safety
+
+- When `gatePublicKey` is set, commands that accept a policy require `PI_CRYPTO_GATE_SIGNING_KEY` to name its matching private key before writing receipts or claiming approvals.
+
 ## Reviewer demo
 
 ```sh

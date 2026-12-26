@@ -176,3 +176,5 @@ Also exported: `actionHashOf`, `normalizePolicy`, `loadPolicy`, `appendReceipt`,
 ## Compatibility
 
 Native-only policies and the `evaluate(proposal, policy, spentWei)` signature keep working. The third argument now also accepts a per-asset map, and `spentTodayWei` still returns the native total.
+
+When `gatePublicKey` is set, commands that accept a policy require `PI_CRYPTO_GATE_SIGNING_KEY` to name its matching private key before writing receipts or claiming approvals.

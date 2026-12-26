@@ -75,8 +75,11 @@ export function readKeyFile(path) {
  * the variable is unset or blank. A path that names no usable key is an error:
  * carrying on would write unsigned receipts nobody asked for.
  */
-export function gateSigningKey(path = process.env.PI_CRYPTO_GATE_SIGNING_KEY) {
-  if (!path) return null;
+export function gateSigningKey(path = process.env.PI_CRYPTO_GATE_SIGNING_KEY, publicKey = null) {
+  if (!path) {
+    if (publicKey) throw new Error("refused: policy.gatePublicKey requires PI_CRYPTO_GATE_SIGNING_KEY to name its matching private key");
+    return null;
+  }
   const key = readKeyFile(path);
   if (key === null) throw new Error(`refused: PI_CRYPTO_GATE_SIGNING_KEY names ${path}, which does not exist; create it with: pi-crypto-gate keygen --gate`);
   let usable = false;
@@ -84,6 +87,11 @@ export function gateSigningKey(path = process.env.PI_CRYPTO_GATE_SIGNING_KEY) {
     usable = createPrivateKey({ key: Buffer.from(key, "base64"), format: "der", type: "pkcs8" }).asymmetricKeyType === "ed25519";
   } catch {}
   if (!usable) throw new Error(`refused: PI_CRYPTO_GATE_SIGNING_KEY names ${path}, which is not an Ed25519 private key`);
+  if (publicKey) {
+    const expected = createPublicKey({ key: Buffer.from(publicKey, "base64"), format: "der", type: "spki" })
+      .export({ type: "spki", format: "der" }).toString("base64");
+    if (publicKeyOf(key) !== expected) throw new Error("refused: PI_CRYPTO_GATE_SIGNING_KEY does not match policy.gatePublicKey");
+  }
   return key;
 }
 

@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
+
+This version refuses invalid accounting inputs and ambiguous configuration. Check custom policy labels and signing-key configuration when upgrading.
 
 - Sealed payments applied at the same time no longer lose a payment from the daily total; stale verdicts are refused until evaluated and opened again.
+
+- When `gatePublicKey` is set, commands that accept a policy require `PI_CRYPTO_GATE_SIGNING_KEY` to name its matching private key before writing receipts or claiming approvals.
 
 ## 0.5.0
 
