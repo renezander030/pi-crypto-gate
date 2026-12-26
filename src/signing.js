@@ -10,8 +10,8 @@ import {
   createPrivateKey,
   createPublicKey,
 } from "node:crypto";
-import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, chmodSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync, existsSync, statSync } from "node:fs";
+import { writePrivateFile } from "./private-file.js";
 
 /** Generate an Ed25519 keypair as base64 DER (pkcs8 private, spki public). */
 export function generateKeypair() {
@@ -58,10 +58,7 @@ export function verifyMessage(message, signatureB64, publicKeyB64) {
 
 /** Write a private key 0600. */
 export function writeKeyFile(path, privateKeyB64) {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, privateKeyB64 + "\n", { mode: 0o600 });
-  chmodSync(path, 0o600);
-  return path;
+  return writePrivateFile(path, privateKeyB64 + "\n");
 }
 
 /** Read a private key file. Returns null when absent. */

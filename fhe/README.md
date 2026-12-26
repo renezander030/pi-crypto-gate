@@ -70,3 +70,5 @@ fhe/
 - **Allow and deny lists.** Set membership needs a lookup inside the seal, which BFV additions cannot do; a TFHE circuit or private set intersection would, at much higher cost. Lists stay clear on the host for now.
 - **A verdict that opens without your key box.** Only a threshold committee or an on-chain coprocessor (Zama's fhEVM) can do that, and that is a trust assumption this path does not make.
 - **A merchant's secret against your secret.** Two parties' private inputs in one check need threshold keys or multi-party computation.
+
+Private parameter, key and verdict files are replaced atomically. On POSIX, replacing an existing file restores owner-only permissions (`0600`); a failed write preserves its previous contents.

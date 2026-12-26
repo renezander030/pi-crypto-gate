@@ -25,6 +25,8 @@ Two optional paths cover different parts of the payment flow.
 
 - When `gatePublicKey` is set, commands that accept a policy require `PI_CRYPTO_GATE_SIGNING_KEY` to name its matching private key before writing receipts or claiming approvals.
 
+- Private parameter, key and verdict files are replaced atomically. On POSIX, replacing an existing file restores owner-only permissions (`0600`); a failed write preserves its previous contents.
+
 ## Reviewer demo
 
 ```sh

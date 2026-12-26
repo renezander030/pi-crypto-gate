@@ -13,6 +13,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { approvalDir } from "../../src/grants.js";
+import { writePrivateFile } from "../../src/private-file.js";
 
 export const BUNDLE_VERSION = 1;
 
@@ -25,6 +26,7 @@ export function defaultBundleDir() {
 }
 
 function writeJson(path, value, mode = 0o644) {
+  if (mode === 0o600) return writePrivateFile(path, JSON.stringify(value, null, 2) + "\n");
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify(value, null, 2) + "\n", { mode });
 }
